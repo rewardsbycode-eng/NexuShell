@@ -31,13 +31,15 @@ bash NexuShell_Guide.sh
 ```
 
 It explains the whole process in plain words before touching
-anything, then works through six steps: checks (Python 3, an
+anything, then works through seven steps: checks (Python 3, an
 existing NexuShell home, fish); NexuShell's own files — the five
 program files copied into the NexuShell home, then the bash face's
 `nexus_on`; the fish face; a both-shells step that says which
 shell the guide was launched from, states each face's state, and
 teaches that the memory and the wizard travel between the shells;
-the starter environment; and a finale that prints the environment
+the starter environment; a tour step that only teaches — the
+Arbiter, project books, `nexus form`, and the memory commands —
+and changes nothing; and a finale that prints the environment
 list (`venvls`), the per-shell learning counts from `nexus smart`,
 and the activation card — every feature, with its state in this run.
 

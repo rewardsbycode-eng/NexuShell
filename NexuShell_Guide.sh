@@ -69,7 +69,13 @@ point with Ctrl+C - a half-finished setup leaves nothing broken.
      can see the wizard work. It lives in ~/.virtualenvs, and
      you can remove it any time with: venvrm NexuShell
 
-  6. THE FINALE. The guide shows you the whole list of your
+  6. THE TOUR. With everything in place, the guide walks through
+     what else NexuShell does: the Arbiter that guards your memory
+     file, project books, showing a command line in the other
+     shell's form, and the commands that keep the memory yours.
+     This step only teaches - it changes nothing.
+
+  7. THE FINALE. The guide shows you the whole list of your
      environments, what the memory has learned in each shell,
      and a short summary of what is on and what was skipped.
 
@@ -82,7 +88,7 @@ EOF
 # Step 1 - checks
 # ---------------------------------------------------------------
 say ""
-say "Step 1 of 6 - checks"
+say "Step 1 of 7 - checks"
 
 if ! command -v python3 >/dev/null 2>&1; then
     say "Python 3 is not on this machine, and NexuShell needs it -"
@@ -111,7 +117,7 @@ fi
 # Step 2 - NexuShell's own files (its own folder, no sudo)
 # ---------------------------------------------------------------
 say ""
-say "Step 2 of 6 - NexuShell's own files"
+say "Step 2 of 7 - NexuShell's own files"
 
 for f in nexushell.py nexushell.bash nexushell.fish venv-wizard.sh venv-wizard.fish; do
     if [ ! -f "$SRC/$f" ]; then
@@ -135,7 +141,7 @@ fi
 # Step 3 - the fish face
 # ---------------------------------------------------------------
 say ""
-say "Step 3 of 6 - the fish face"
+say "Step 3 of 7 - the fish face"
 
 FISH_STATE="skipped"
 LATER_FISH="fish -c 'source $DEST/nexushell.fish; nexus_on'"
@@ -256,7 +262,7 @@ fi
 # Step 4 - both shells: verify each face, say each one's state
 # ---------------------------------------------------------------
 say ""
-say "Step 4 of 6 - both shells, one memory"
+say "Step 4 of 7 - both shells, one memory"
 
 # The shell this guide was launched from, detected two honest
 # ways: $SHELL (the login shell the system records) first, then
@@ -302,7 +308,7 @@ say "  own usage, never a guess. nexus smart shows the learning."
 # Step 5 - the hallmark: the starter environment
 # ---------------------------------------------------------------
 say ""
-say "Step 5 of 6 - the starter environment"
+say "Step 5 of 7 - the starter environment"
 
 VENV_STATE="skipped"
 STARTER_PREEXISTED=0
@@ -326,10 +332,48 @@ else
 fi
 
 # ---------------------------------------------------------------
-# Step 6 - the finale: the whole list, the learning, the summary
+# Step 6 - the tour: what else it does (teaching only - this step
+# changes nothing and runs nothing against the memory)
 # ---------------------------------------------------------------
 say ""
-say "Step 6 of 6 - your environments"
+say "Step 6 of 7 - the tour: what else it does"
+say ""
+say "  Everything above is the setup. This step only teaches - it"
+say "  changes nothing, and nothing here runs against your memory."
+say ""
+say "  The Arbiter guards your memory file:"
+say "    nexus seal     takes a fingerprint of the memory as it is now"
+say "    nexus verify   tells you whether anything has changed since"
+say "                   the seal"
+say "    nexus lock     freezes the memory - new commands stop being"
+say "                   remembered - until nexus unlock"
+say "    nexus rollback returns the memory to the sealed state, and"
+say "                   keeps the state from before the rollback"
+say "    nexus audit    shows the record of attempts, including the"
+say "                   refused ones"
+say ""
+say "  Project books: a folder can carry a .nexushell-book file -"
+say "  commands you write once, offered as suggestions in that folder"
+say "  before you have ever typed them there. nexus book <folder>"
+say "  shows a folder's book."
+say ""
+say "  Showing a line in the other shell's form:"
+say "    nexus form \"<line>\" fish   (or bash) shows a command line in"
+say "  the other shell's form, by fixed rules. When it has no form"
+say "  for a line, it says so plainly."
+say ""
+say "  The memory is yours:"
+say "    nexus forget \"<text>\"   removes the entries that match"
+say "    nexus export            writes the whole memory out as one file"
+say "    nexus import            brings an exported memory back in"
+say ""
+say "Every command is listed in COMMANDS.md."
+
+# ---------------------------------------------------------------
+# Step 7 - the finale: the whole list, the learning, the summary
+# ---------------------------------------------------------------
+say ""
+say "Step 7 of 7 - your environments"
 say ""
 venvls
 

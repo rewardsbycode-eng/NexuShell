@@ -94,8 +94,22 @@ if [ -n "$FISH" ]; then
     eq "G6c re-run adds no second fish block" \
        "$(grep -c '^# >>> nexushell >>>$' "$HA/.config/fish/config.fish")" "1"
     has "G6d re-run reports what is already done" "$OUT" "already"
+
+    # G8 - the tour: a fresh full run's output carries the Step 6
+    # teaching and the renumbered Step 7 finale, and no "of 6" label
+    OUT8=$(run_guide "$HA" "$PATH" ""); RC=$?
+    eq "G8a tour run exits 0" "$RC" "0"
+    has "G8b the tour header appears" "$OUT8" "Step 6 of 7"
+    has "G8c the finale is renumbered to Step 7" "$OUT8" "Step 7 of 7"
+    has "G8d the tour teaches the Arbiter's seal" "$OUT8" "nexus seal"
+    has "G8e the tour teaches the seal as a fingerprint" "$OUT8" "fingerprint"
+    has "G8f the tour teaches project books" "$OUT8" ".nexushell-book"
+    has "G8g the tour teaches nexus form" "$OUT8" "nexus form"
+    has "G8h the tour teaches nexus forget" "$OUT8" "nexus forget"
+    hasnt "G8i no step is labelled of 6 any more" "$OUT8" "of 6"
 else
     SKIP=$((SKIP+7)); echo "NOT RUN  G1/G5/G6 fish-present checks (no fish binary)"
+    SKIP=$((SKIP+9)); echo "NOT RUN  G8 tour checks (no fish binary)"
 fi
 
 # ---------------------------------------------------------------

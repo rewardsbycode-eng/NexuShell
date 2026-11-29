@@ -221,14 +221,14 @@ if [ -n "$FISH" ]; then
     OUT=$(printf '' | env HOME="$HG" NEXUSHELL_HOME="$HG/.nexushell" \
         bash "$SRC/NexuShell_Guide.sh"); RC=$?
     eq "S9a the guide run exits 0" "$RC" "0"
-    has "S9b the both-shells step is present" "$OUT" "Step 4 of 6 - both shells, one memory"
+    has "S9b the both-shells step is present" "$OUT" "Step 4 of 7 - both shells, one memory"
     has "S9c the guide states the bash face's state" "$OUT" "Bash face: on"
     has "S9d the guide states the fish face's state" "$OUT" "Fish face: on"
     has "S9e the guide teaches that the memory travels" "$OUT" "travel between the shells"
     has "S9f the finale shows the per-shell learning counts" "$OUT" \
         "What the memory has learned so far, per shell"
     has "S9g the finale's counts are the smart readout's" "$OUT" "entries: 0"
-    has "S9h the finale is step 6 of 6" "$OUT" "Step 6 of 6 - your environments"
+    has "S9h the finale is step 7 of 7" "$OUT" "Step 7 of 7 - your environments"
 else
     SKIP=$((SKIP+8)); echo "NOT RUN  S9 guide both-shells checks (no fish binary)"
 fi

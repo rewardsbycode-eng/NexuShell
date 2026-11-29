@@ -410,12 +410,15 @@ nothing, and `stats` / `export` ignoring books.
 
 ### `nexushell-guide-test-loop.sh` — the guided setup
 
-29 checks (G1–G7): the fish-present path against a real fish (both
+38 checks (G1–G8): the fish-present path against a real fish (both
 faces switched on, the activation mark printed, all five program
 files copied in, the starter
 environment created and listed in the finale, and the finale's
 activation card with the COMMANDS.md pointer), a re-run that
-duplicates nothing, the fish-absent paths with fish hidden from
+duplicates nothing, a fresh full run proving the tour — the
+Step 6 of 7 header, the finale renumbered to Step 7 of 7, the
+Arbiter, books, form, and forget teaching present, and no step
+labelled "of 6" — the fish-absent paths with fish hidden from
 PATH (a no at the first ask installs nothing, prints the later
 line, and the rest of setup completes; a wrong second answer
 attempts no install), the full Double-Ask path with shimmed `sudo`
@@ -424,7 +427,7 @@ fish is what gets "installed", and face activation is attempted
 against the stub — and the ordering proof that the whole process
 is explained before the first question. No real sudo and no real
 package install ever runs in this loop.
-**Current result: 29 passed, 0 failed, 0 not run.**
+**Current result: 38 passed, 0 failed, 0 not run.**
 
 ### `nexushell-fish-wizard-test-loop.sh` — the fish wizard and the card
 
