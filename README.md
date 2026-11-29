@@ -1,112 +1,347 @@
-# NexuShell
+NexuShell
 
-*A product of MathSphere Nexus*
+A product of MathSphere Nexus
 
-A smart shell layer that remembers what you type and shows it back — with your venv list built in. One plain memory file, yours. Nothing leaves your machine.
+A local-first smart shell layer for Bash and Fish.
 
-## What it does
+NexuShell learns from the commands you run and brings them back as deterministic, context-aware suggestions. It combines shared command memory, native shell integrations, virtual environment management, project command books, and built-in memory protection.
 
-- **Remembers.** Every command you run is remembered, along with the folder you ran it in and the shell you ran it in.
-- **Shows it back.** Start typing a command and press **Alt+g**: the line completes from your own memory. Commands from the folder you are standing in rank first.
-- **Manages your venvs.** The venv wizard rides in the same activation: `venv <name>` creates or activates an environment, `list` shows them numbered — pick one and you are in it. `venvls` lists, `venvrm <name>` removes.
+One memory. Two shells. Your machine. Your control.
 
-## The memory is yours
+What NexuShell Does
 
-Everything NexuShell knows lives in one plain file: `~/.nexushell/memory.jsonl`. Read it, copy it, back it up — it is yours. `nexus export <path>` writes the whole memory to one file; `nexus import <path>` brings it back, and older files keep working. Nothing is sent anywhere. There is no telemetry, no account, no server.
+Remembers Your Commands
 
-## Project books
+NexuShell records the commands you run, along with their working directory, timestamp, and shell ("bash" or "fish").
 
-A project can carry its own command book: a plain-text file named `.nexushell-book` in the project folder, one command per line (blank lines and lines starting with `#` are ignored). Stand in that folder and the book's commands are suggested before you have ever typed them there — they join your memory's suggestions as folder-local commands, in book order. `nexus book "<folder>"` prints a folder's book. Books belong to the project, not to the memory: `export`, `import`, and `stats` never touch them, and NexuShell never writes a book.
+This creates a personal command memory that becomes the source of future suggestions.
 
-## Two shells, your choice
+Brings Your Commands Back
 
-NexuShell works in two shells, and the choice is yours. Everything underneath is the same in both: the same memory file, the same venv wizard, the same project books, the same Arbiter.
+Start typing a command and NexuShell can complete it from your existing memory.
 
-- **fish** — suggestions appear *as you type* (the ghost text): start a command and fish offers back what NexuShell remembers, inline, before you finish typing. If you like a shell that talks back while you type, fish is the one.
-- **bash** — the shell that is everywhere, already on nearly every machine you will ever sit at. Press **Alt+g** and the line you are typing completes from your memory.
+- Bash: Press "Alt+g" to complete the line using remembered commands.
+- Fish: Suggestions appear as native ghost text while you type.
 
-When NexuShell activates, it shows you an activation card — every feature, with its state on your machine. This is the card (the fish card names the ghost text and the bash face; the bash card names Alt+g and the fish face):
+Commands associated with your current directory receive priority, making suggestions more relevant to the project or location you're working in.
 
-```
+Manages Your Virtual Environments
+
+The built-in virtual environment wizard works in both shells.
+
+Command| Function
+"venv <name>"| Create or activate an environment
+"list"| Display numbered environments and select one
+"venvls"| List available environments
+"venvrm <name>"| Remove an environment
+
+The active environment is reflected in your shell prompt.
+
+One Memory. Two Shells.
+
+NexuShell supports Bash and Fish through native shell integrations. Both use the same underlying memory, environment wizard, project books, and Arbiter.
+
+You choose the shell experience that suits your workflow.
+
+Bash
+
+Bash provides the familiar terminal environment found across many Linux systems. NexuShell adds an "Alt+g" completion mechanism that retrieves commands from your personal memory.
+
+Fish
+
+Fish provides native inline ghost-text suggestions. As you type, NexuShell offers remembered commands through the Fish suggestion interface.
+
+Both shells contribute to and use the same command memory. You do not need separate memories for separate shells.
+
+Your Memory Belongs to You
+
+NexuShell stores its command memory in one ordinary, readable file:
+
+"~/.nexushell/memory.jsonl"
+
+You can read it, copy it, back it up, or move it yourself.
+
+Memory management commands:
+
+- "nexus export <path>" — Export the complete memory.
+- "nexus import <path>" — Import a memory file, including older compatible files.
+- "nexus forget "<exact command>"" — Remove a specific remembered command.
+- "nexus stats" — View memory statistics.
+
+There is no account, telemetry, or remote memory service. Commands remain on your machine.
+
+Project Command Books
+
+Projects can carry their own command books using a plain-text file named:
+
+".nexushell-book"
+
+Each line contains one command. Blank lines and lines beginning with "#" are ignored.
+
+When you work inside a project directory, its book contributes suggestions before you have ever run those commands there.
+
+Project-book behavior:
+
+- Commands are suggested in the order written in the book.
+- Book commands join the folder-local suggestion group.
+- "nexus book "<folder>"" displays a project's book.
+- NexuShell reads project books but never writes to them.
+- Memory export, import, and statistics do not modify project books.
+
+This keeps project-specific workflows with the project rather than mixing them into your personal command memory.
+
+The Smart Mechanism
+
+NexuShell does not invent commands or rely on speculative suggestions.
+
+Its suggestions come from two deterministic sources.
+
+1. Learning
+
+The memory records:
+
+- The command.
+- The working directory.
+- The timestamp.
+- The shell in which the command was run.
+
+Older memory entries written before shell tagging remain compatible and are treated as untagged entries.
+
+2. Usage
+
+Suggestions follow fixed ranking rules:
+
+1. Commands associated with the current directory.
+2. Commands learned in the shell currently being used.
+3. Commands used most frequently.
+4. Commands used most recently.
+
+There are no weights, artificial scores, or probabilistic ranking rules.
+
+The same memory and the same query produce the same result.
+
+Inspecting the Learning
+
+"nexus smart" exposes the information behind the suggestion mechanism:
+
+- Memory entry counts by shell.
+- Frequently used commands by shell.
+- Command usage counts.
+- Frequently used working directories.
+
+The learning is available as readable data rather than a hidden recommendation process.
+
+Deterministic Shell Forms
+
+NexuShell also provides a limited, explicit shell-form conversion mechanism:
+
+"nexus form "<line>" fish"
+
+"nexus form "<line>" bash"
+
+It supports five defined forms:
+
+Bash| Fish
+"FOO=bar"| "set FOO bar"
+"export FOO=bar"| "set -gx FOO bar"
+"A && B"| "A; and B"
+`A| 
+". path"| "source path"
+
+Anything outside these defined forms is refused with:
+
+"form: no deterministic form known for this line"
+
+A refusal is intentional. NexuShell does not guess at shell syntax.
+
+Additional conversion rules require an explicit decision to add them.
+
+The Arbiter: Memory Protection
+
+NexuShell includes an Arbiter to protect its command memory.
+
+Its operations provide sealing, verification, locking, rollback, and auditing.
+
+Command| Function
+"nexus seal"| Create a sealed memory snapshot and record its hash and entry count
+"nexus verify"| Compare the current memory against the seal
+"nexus lock"| Freeze memory updates
+"nexus unlock"| Allow memory updates again
+"nexus rollback"| Restore the sealed memory while preserving the state being replaced
+"nexus audit"| Display the append-only Arbiter audit log
+
+The Arbiter stores its records in:
+
+"~/.nexushell/arbiter/"
+
+Its files include:
+
+- "sealed-memory.jsonl" — The sealed memory snapshot.
+- "seal.json" — The seal record, including hash, entry count, and timestamp.
+- "LOCK" — Indicates that memory is locked.
+- "audit.jsonl" — The Arbiter's audit history.
+- "pre-rollback-memory.jsonl" — The state preserved before rollback.
+
+These are ordinary files stored locally on your machine.
+
+The Arbiter protects the memory without taking ownership of it away from you.
+
+Activation Card
+
+When NexuShell activates, it displays an activation card showing the features and their reported states.
+
+The card identifies the relevant shell integration, memory, virtual environment wizard, project books, and Arbiter.
+
+Example:
+
 A product of MathSphere Nexus
 NexuShell Activated
-  - Memory: on - every command you run is remembered in ~/.nexushell/memory.jsonl
-  - Suggestions: Alt+g completes the line you are typing from memory (in fish: ghost text, as you type)
-  - The venv wizard: on - venv, list, venvls, venvrm, in bash and fish alike
-  - Project books: available - a folder's .nexushell-book joins its suggestions (nexus book <folder>)
-  - The Arbiter: available - nexus seal, verify, lock, rollback, audit (no seal yet)
-  - The fish face: on - ghost text in fish, fed by the same memory
+
+  - Memory: on
+  - Suggestions: Alt+g / Fish ghost text
+  - The venv wizard: on
+  - Project books: available
+  - The Arbiter: available
+  - The fish face: on
+
 Every command is listed in COMMANDS.md.
-```
 
-Every command is listed in COMMANDS.md — the full command reference, in the repository beside the program files.
+The activation card reflects the shell-specific experience and available features.
 
-## The Smart Mechanism
+Installation
 
-NexuShell's suggestions never guess. Everything they offer comes from two deterministic sources, and nothing else:
+Requirements
 
-- **Learning** — the memory itself. Every remembered command records the command, the folder, the time, and the shell it ran in (`bash` or `fish`). Memory files written before the shell tag existed keep working; their entries count as untagged.
-- **Usage** — counts over that record. Suggestions rank by fixed rules, stated exactly: commands from the folder you are standing in first, then commands learned in the shell you are asking from, then most often used, then most recent. No weights, no scores. The same memory and the same question give the same answer, every time.
+- Python 3
+- Python standard library only
+- Bash for the Bash integration
+- Fish for the Fish integration
 
-`nexus smart` shows the learning as data: entry counts per shell, the top commands per shell with their usage counts, and the top folders — the record your suggestions are made of, there to read.
+No third-party Python dependencies are required.
 
-`nexus form "<line>" fish` prints the fish form of a bash line, and `nexus form "<line>" bash` the other way — for five fixed forms only: an assignment (`FOO=bar` ↔ `set FOO bar`), an export (`export FOO=bar` ↔ `set -gx FOO bar`), `A && B` ↔ `A; and B`, `A || B` ↔ `A; or B`, and `. path` ↔ `source path`. Anything outside that table — a pipe, quotes, a substitution, a plain command — is refused plainly: `form: no deterministic form known for this line`. A refusal is a correct answer; a guess is not. The table grows only by a ruling adding a row, never by the mechanism inventing one.
+Guided Installation
 
-## Install (bash)
+From the repository root:
 
-You need Python 3 (standard library only — no dependencies).
+bash NexuShell_Guide.sh
 
-The guided way — one line from the repository root:
+The guided installer explains the process, checks the machine, installs the program files, activates Bash, and offers Fish setup.
 
-    bash NexuShell_Guide.sh
+If Fish is missing, the guide explains what it adds and requires two separate confirmations before installing it.
 
-The guide explains the whole process in plain words before touching anything, checks your machine, copies the files in, switches the bash face on, and asks about fish (see Install (fish) below — nothing system-wide happens without two yeses). It creates a starter environment named `NexuShell`, and finishes by showing you the whole list of your environments. Re-run it any time: it refreshes the program files and offers only what is missing.
+The guide also creates a starter environment named "NexuShell" and displays the available environments.
 
-Or by hand:
+You can rerun the guide to refresh program files and offer missing components.
 
-1. Copy `nexushell.py`, `nexushell.bash`, and `venv-wizard.sh` into `~/.nexushell/`.
-2. `source ~/.nexushell/nexushell.bash`
-3. `nexus_on` — this adds a marked block to your `~/.bashrc` (a timestamped backup is taken first).
-4. Open a new shell. Type the start of a command you have run before, press **Alt+g**.
+Standard Installation
 
-Or the quiet way: `./install.sh` copies the files in and activates both faces for you, without the guide's questions — if fish is installed, its face is switched on too; if it is not, install.sh says so plainly and prints the one command that would install fish, but never installs anything itself. `./uninstall.sh` ends the activation, deletes nothing, and tells you plainly what remains.
+Alternatively:
 
-## Commands
+./install.sh
 
-- `nexus suggest "<prefix>" "$PWD"` — print the best matches from memory
-- `nexus forget "<exact command>"` — remove a command from memory
-- `nexus export <path>` / `nexus import <path>` — back up / restore the memory
-- `nexus stats` — how much your shell remembers
-- `nexus smart` — the learning, shown: per-shell counts, top commands per shell, top folders
-- `nexus form "<line>" fish|bash` — the line's fixed form in the other shell, or a plain refusal
-- `nexus fish-sync <path>` — merge the memory into a fish history file (the fish face runs this for you when it loads)
-- `nexus_off` — remove the `~/.bashrc` block (backup first; it refuses if the block looks wrong). Your memory file stays — deleting it is your hand only.
+The standard installer copies the program files and activates the available shell integrations without the guided installer's questions.
 
-## Install (fish)
+If Fish is unavailable, the installer reports that fact and provides the installation command. It does not install Fish itself.
 
-The guide (above) can do this for you: if fish is already installed it switches the face on; if it is not, it explains what fish adds, asks a plain yes/no, and — only if you answer yes and then type `yes install` at a second ask naming the exact install command — installs fish and switches the face on. Or by hand:
+Manual Bash Installation
 
-1. Copy `nexushell.py`, `nexushell.fish`, and `venv-wizard.fish` into `~/.nexushell/`. (`./install.sh` from the repository copies the fish face in and switches it on.)
-2. `source ~/.nexushell/nexushell.fish`
-3. `nexus_on` — this adds a marked block to your `~/.config/fish/config.fish` (a timestamped backup is taken first).
-4. Open a new shell. Commands you have run — in fish or in bash — appear as fish's own ghost text as you type.
+1. Copy "nexushell.py", "nexushell.bash", and "venv-wizard.sh" into "~/.nexushell/".
 
-The venv wizard rides in this face too: `venv`, `list`, `venvls`, and `venvrm` work in fish exactly as in bash, and the active environment shows in your prompt as `(name)` — including an environment that was already active when you launched fish from another shell.
+2. Source the Bash integration:
+   
+   "source ~/.nexushell/nexushell.bash"
 
-## The Arbiter
+3. Activate it:
+   
+   "nexus_on"
 
-The memory is state, and NexuShell protects it the house way — seal it, verify it, roll it back:
+4. Open a new shell and try "Alt+g".
 
-- `nexus seal` — snapshot the memory and record its hash and entry count
-- `nexus verify` — compare the memory against the seal and say what changed
-- `nexus lock` / `nexus unlock` — freeze the memory (nothing new is remembered) / unfreeze it
-- `nexus rollback` — restore the sealed memory; the state you roll back from is kept first, never destroyed
-- `nexus audit` — print the Arbiter's append-only log of every seal, verify, lock, unlock, and rollback
+Activation adds a marked block to "~/.bashrc". A timestamped backup is created first.
 
-Everything the Arbiter keeps lives in one place: `~/.nexushell/arbiter/` — `sealed-memory.jsonl` (the sealed snapshot), `seal.json` (its record: hash, entry count, when), `LOCK` (present while the memory is locked), `audit.jsonl` (the audit log), and `pre-rollback-memory.jsonl` (the state kept before a rollback). Like the memory itself, it is all plain files, yours, on your machine.
+Manual Fish Installation
 
-## Status
+1. Copy "nexushell.py", "nexushell.fish", and "venv-wizard.fish" into "~/.nexushell/".
 
-v0 — the first public release. Every part is proven by a test loop in this repository, run green in two environments (the builder's sandbox and the author's own machine): the engine and the bash layer by `nexushell-v0-test-loop.sh` (25 checks), the fish face by `nexushell-fish-test-loop.sh` (25 checks, against a real fish), and the Arbiter by `nexushell-arbiter-test-loop.sh` (34 checks). Project books, the activation card, and the install/uninstall scripts are proven by a fourth loop, `nexushell-phases-test-loop.sh` (53 checks). The guided setup is proven by a fifth loop, `nexushell-guide-test-loop.sh` (29 checks). The fish port of the venv wizard and the activation card in both faces are proven by a sixth loop, `nexushell-fish-wizard-test-loop.sh` (29 checks). The Smart Mechanism — shell-tagged learning by both faces, the shell-aware ranking on fixed fixtures, the `nexus smart` readout, and every `nexus form` rule and refusal — is proven by a seventh loop, `nexushell-smart-test-loop.sh` (56 checks).
+2. Source the Fish integration:
+   
+   "source ~/.nexushell/nexushell.fish"
 
-Generous software, with built-in privacy.
+3. Activate it:
+   
+   "nexus_on"
+
+4. Open a new Fish session and start typing a previously used command.
+
+Activation adds a marked block to "~/.config/fish/config.fish". A timestamped backup is created first.
+
+Uninstallation
+
+./uninstall.sh
+
+Uninstallation ends the shell activation without deleting your program files or memory.
+
+The installer explains what remains on the machine.
+
+For the Bash-specific activation command:
+
+"nexus_off"
+
+This removes the marked Bash configuration block, creates a backup first, and refuses to proceed if the block does not match expectations.
+
+Your memory file remains yours to keep or delete.
+
+Command Reference
+
+The complete command reference is maintained in "COMMANDS.md" in the repository.
+
+Command| Purpose
+"nexus suggest "<prefix>" "$PWD""| Retrieve matching remembered commands
+"nexus forget "<exact command>""| Forget a remembered command
+"nexus export <path>"| Export memory
+"nexus import <path>"| Import memory
+"nexus stats"| Display memory statistics
+"nexus smart"| Inspect the learning and ranking data
+"nexus form "<line>" fish|bash"| Convert a supported shell form
+"nexus fish-sync <path>"| Merge memory into Fish history
+"nexus book "<folder>""| Display a project command book
+"nexus seal"| Seal the memory
+"nexus verify"| Verify the sealed memory
+"nexus lock" / "nexus unlock"| Control memory updates
+"nexus rollback"| Restore the sealed memory
+"nexus audit"| Inspect Arbiter history
+"nexus_off"| Remove the Bash activation block
+
+Project Status
+
+Version: v0.2.2
+
+NexuShell has a dedicated test-loop suite covering its engine, shell integrations, virtual environment wizard, Arbiter, project books, installation, activation, and Smart Mechanism.
+
+The documented test loops are:
+
+Test loop| Checks
+"nexushell-v0-test-loop.sh"| 25
+"nexushell-fish-test-loop.sh"| 25
+"nexushell-arbiter-test-loop.sh"| 34
+"nexushell-phases-test-loop.sh"| 53
+"nexushell-guide-test-loop.sh"| 29
+"nexushell-fish-wizard-test-loop.sh"| 29
+"nexushell-smart-test-loop.sh"| 56
+Total| 251
+
+The original project validation reports describe successful test loops in both the builder's sandbox and the author's machine.
+
+See the individual test scripts for their checks and implementation details.
+
+License
+
+NexuShell is released under the MIT License.
+
+You are free to use, modify, distribute, and build upon the software under the terms of that license. See "LICENSE" for the complete terms.
+
+---
+
+A product of MathSphere Nexus.
+
+Generous software. Built-in privacy. User-controlled memory.
