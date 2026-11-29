@@ -31,12 +31,15 @@ bash NexuShell_Guide.sh
 ```
 
 It explains the whole process in plain words before touching
-anything, then works through five steps: checks (Python 3, an
+anything, then works through six steps: checks (Python 3, an
 existing NexuShell home, fish); NexuShell's own files — the five
 program files copied into the NexuShell home, then the bash face's
-`nexus_on`; the fish face; the starter environment; and a finale
-that prints the environment list (`venvls`) and the activation
-card — every feature, with its state in this run.
+`nexus_on`; the fish face; a both-shells step that says which
+shell the guide was launched from, states each face's state, and
+teaches that the memory and the wizard travel between the shells;
+the starter environment; and a finale that prints the environment
+list (`venvls`), the per-shell learning counts from `nexus smart`,
+and the activation card — every feature, with its state in this run.
 
 The fish step is the only one that can change the machine beyond
 NexuShell's own folder, and it follows the Double-Ask. If fish is
@@ -63,13 +66,13 @@ is created with the wizard's own `venv NexuShell`, and the guide
 finishes standing in it. The guide is re-runnable: later runs
 refresh the program files, skip what is done, and offer only what
 is missing — fish declined last time is asked about again.
-`install.sh` remains the quiet, non-interactive path.
+`install.sh` remains the quiet, non-interactive path: it copies the five files, activates the bash face, and then handles fish without questions — the fish face is switched on when fish is installed; when it is not, install.sh says so plainly and prints the one command that would install fish (it never installs anything itself).
 
 ---
 
 ## The engine commands
 
-### `nexus remember "<command>" "<folder>"`
+### `nexus remember "<command>" "<folder>" ["<shell>"]`
 
 Remembers one command, with the folder it was run in and the current time.
 This is the command the shell faces call for you after every command you
@@ -79,27 +82,43 @@ run; you rarely type it yourself.
 nexus remember "git status" "$PWD"
 ```
 
+- The optional third argument names the shell the command ran in —
+  `bash` or `fish`. The faces pass it for you. It is recorded as the
+  entry's `shell` field, and it is the Smart Mechanism's learning:
+  `suggest` ranks with it and `nexus smart` reads it back. A value
+  that is not exactly `bash` or `fish` stores the entry untagged —
+  no tag is ever invented — and callers that pass only two arguments
+  keep working unchanged, storing untagged entries.
 - The command text is stripped of leading and trailing space. Empty text
   stores nothing and exits 0.
 - If the last entry in the memory is already this exact command in this
-  exact folder, nothing is stored again (no consecutive duplicates).
+  exact folder and shell, nothing is stored again (no consecutive
+  duplicates).
 - **While the memory is locked, `remember` refuses:** it prints
   `remember: refused - the memory is locked (nexus unlock first)` to
   stderr and exits 1.
 
-### `nexus suggest [--one] "<prefix>" "<folder>"`
+### `nexus suggest [--one] [--shell "<shell>"] "<prefix>" "<folder>"`
 
 Prints the best matches from memory — commands that start with the prefix
 (the prefix itself is not a match). Best first, up to 5, or just the top
-one with `--one`. Ranking: commands typed in the folder you give first,
-then most often used, then most recent. The folder argument is optional;
-without it, the current folder is used. No match prints nothing and still
-exits 0.
+one with `--one`. Ranking — fixed, in this order, with no weights or
+scores: commands typed in the folder you give first, then commands
+learned in the shell you are asking from, then most often used, then
+most recent. The folder argument is optional; without it, the current
+folder is used. No match prints nothing and still exits 0.
 
 ```
 $ nexus suggest "git st" "$PWD"
 git status
 ```
+
+The asking shell is determined, never inferred: a `--shell` argument
+wins, then the `NEXUSHELL_SHELL` environment variable, which each face
+sets to its own shell (`bash` in the bash face, `fish` in the fish
+face). Only `bash` and `fish` are recognized; with no shell known, the
+shell key counts nothing and the order is the original one — folder,
+frequency, recency.
 
 The bash face's Alt+g key uses `suggest --one` on the line you are typing.
 
@@ -176,6 +195,82 @@ folders: 6
   12x  git status
   9x  ls -la
 ```
+
+### `nexus smart`
+
+Shows the learning — what the memory holds, as data. Entry counts
+per shell (`bash`, `fish`, and `untagged` — entries written before
+the shell tag existed, or by a caller that named no shell), the top
+five commands per shell with their usage counts, and the top five
+folders. Ties break by name, so the same memory prints the same
+readout on every machine. Nothing here is advice: it is the record
+the suggestions are made of, printed so you can see exactly what
+they rest on.
+
+```
+$ nexus smart
+entries: 47
+shells:
+  bash: 30
+  fish: 12
+  untagged: 5
+top commands (bash):
+  12x  git status
+  9x  ls -la
+top commands (fish):
+  4x  git status
+top commands (untagged):
+  2x  make test
+top folders:
+  20x  /home/you/project
+```
+
+A shell with no entries prints its count and no top list; the
+untagged top list appears only when untagged entries exist.
+
+### `nexus form "<line>" fish|bash`
+
+Prints the line's form in the other shell: `nexus form "<line>" fish`
+reads the line as bash and prints its fish form; `nexus form "<line>"
+bash` reads it as fish and prints its bash form. Only five fixed
+forms exist — the whole table:
+
+| Bash | Fish |
+|---|---|
+| `VAR=value` | `set VAR value` |
+| `export VAR=value` | `set -gx VAR value` |
+| `A && B` | `A; and B` |
+| `A \|\| B` | `A; or B` |
+| `. path` | `source path` |
+
+```
+$ nexus form "make test && echo ok" fish
+make test; and echo ok
+$ nexus form "FOO=bar" fish
+set FOO bar
+```
+
+The rules are exact, and they do not compose — one rule per line:
+
+- A value is one literal token, carried exactly as written (the
+  empty value is written `""` on the fish side: `FOO=` ↔
+  `set FOO ""`). A value with whitespace, a quote, or a `$`
+  reference is outside the table — in fish a multi-token value is
+  a list, and a `$` reference expands differently in each shell.
+- An assignment or `set` inside an `&&` / `||` line is outside the
+  table: `FOO=bar && make` has no form here.
+- Anything else — a pipe, quotes, a substitution, more than one
+  `&&`/`||`, more than one statement, or a line no rule matches,
+  including a plain command like `make test` — is refused:
+
+```
+$ nexus form "ls | grep foo" fish
+form: no deterministic form known for this line
+```
+
+The refusal prints and the command exits 1. A refusal is a correct
+answer; a guess is not. The table grows only by a ruling adding a
+row, never by the mechanism inventing one.
 
 ### `nexus fish-sync "<path to fish_history>"`
 
@@ -291,7 +386,10 @@ audit: no events yet
 
 Loaded from `~/.nexushell/nexushell.bash`. It remembers every command you
 run (through `PROMPT_COMMAND`, reading the newest line of your history),
-loads the venv wizard, and gives you:
+tagged with the shell it ran in (`bash`), and exports
+`NEXUSHELL_SHELL=bash` so suggestions asked from here rank what was
+learned in bash first, after folder. It loads the venv wizard, and
+gives you:
 
 ### `nexus_on`
 
@@ -342,7 +440,10 @@ with `nexus` or `_nexus`, and the venv wizard's own commands — `venv`,
 ## The fish face
 
 Loaded from `~/.nexushell/nexushell.fish`. It remembers every command you
-run through fish's `fish_postexec` event, and when the face loads it runs
+run through fish's `fish_postexec` event, tagged with the shell it ran
+in (`fish`), and sets `NEXUSHELL_SHELL=fish` so suggestions asked from
+here rank what was learned in fish first, after folder. When the face
+loads it runs
 one quiet `fish-sync` into your fish history file
 (`$XDG_DATA_HOME/fish/fish_history`, or `~/.local/share/fish/fish_history`
 without an XDG home) — so fish's native ghost text can offer anything

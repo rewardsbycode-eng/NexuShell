@@ -15,18 +15,32 @@ telemetry, no account, no server.
 ## The memory engine — `nexushell.py`
 
 **What it is.** One Python 3 program, standard library only
-(`hashlib`, `json`, `os`, `shutil`, `sys`, `time`, `Counter`) — no
+(`hashlib`, `json`, `os`, `re`, `shutil`, `sys`, `time`, `Counter`) — no
 dependencies, nothing to install. It is the only part that reads and
 writes the memory.
 
 **What it does.** It owns the memory file and every operation on it:
-remember, suggest (with the ranking: this folder first, then most used,
-then most recent), forget, export, import, stats, fish-sync, book
+remember, suggest (with the ranking: this folder first, then learned
+in the asking shell, then most used, then most recent), forget,
+export, import, stats, fish-sync, book
 (print a folder's project book — see Project books, below), and the six
 Arbiter commands (seal, verify, lock, unlock, rollback, audit). Every
 write rewrites the whole memory file — version header first, then all
 entries. Called with no command, an unknown command, or the wrong number
 of arguments, it prints its usage text and exits 2.
+
+**The Smart Mechanism.** Two commands, both deterministic — every
+offer they make comes from the recorded memory or from one fixed
+table, and nothing is inferred. `smart` prints the learning as data:
+entry counts per shell, the top commands per shell with their usage
+counts, and the top folders. `form` prints a line's form in the
+other shell for five fixed forms (assignment, export, `&&`, `||`,
+sourcing — see COMMANDS.md for the table) and refuses everything
+else with `form: no deterministic form known for this line`, exit 1.
+The shell tag the mechanism learns from is written by `remember`'s
+optional third argument, which the two faces pass; the asking shell
+reaches `suggest` by its `--shell` argument or the `NEXUSHELL_SHELL`
+variable each face sets.
 
 **Files.** `nexushell.py`, in the NexuShell home.
 
@@ -50,11 +64,17 @@ them they cover every subcommand it dispatches.
 Each line after it is one remembered command:
 
 ```
-{"cmd": "git status", "cwd": "/home/you/project", "ts": 1764374400}
+{"cmd": "git status", "cwd": "/home/you/project", "ts": 1764374400, "shell": "bash"}
 ```
 
 `cmd` is the command text, `cwd` the folder it was typed in, `ts` the
-time in unix seconds.
+time in unix seconds, and `shell` — when present — the shell it ran
+in, `bash` or `fish`. The `shell` field is the Smart Mechanism's
+learning tag. Entries written before it existed carry no field and
+load as untagged: the reader never requires it, so old files keep
+working exactly as they did, and a remember that names no shell (or
+a shell that is not `bash` or `fish`) stores no field rather than
+invent one.
 
 **The damaged-line rule.** The reader skips blank lines, lines that do
 not parse, and parsed lines that are not objects with a `cmd`. A damaged
@@ -115,7 +135,10 @@ block (`# >>> nexushell >>>` … `# <<< nexushell <<<`). It defines the
 
 **What it does.** After every prompt, the recorder takes the newest line
 of your bash history, strips its number, and hands it to the engine's
-`remember` — silently, in the background of your prompt. It skips empty
+`remember` with the shell tag `bash` — silently, in the background of
+your prompt. The face also exports `NEXUSHELL_SHELL=bash`, so a
+`suggest` asked from bash ranks what was learned in bash first, after
+folder. It skips empty
 lines, `nexus…` and `_nexus…` lines, and the wizard's own commands.
 Alt+g (`bind -x` on `\eg`) runs `suggest --one` on the line you are
 typing and, if there is a match, replaces the line with it.
@@ -151,7 +174,15 @@ program files (`nexushell.py`, `nexushell.bash`, `nexushell.fish`,
 `venv-wizard.sh`, `venv-wizard.fish`) into the NexuShell home,
 sources this face, and runs `nexus_on`; it refuses to run if any
 of the five files is missing beside it, and it never touches an
-existing `memory.jsonl`.
+existing `memory.jsonl`. It then handles the fish face the same
+way, minus the questions: if fish is installed, the face is
+switched on through the fish face's own `nexus_on` (or reported
+already on); if fish is not installed, it says so plainly, states
+what fish adds, and prints the one command that would install
+fish for the detected package manager (apt, dnf, or pacman with
+`sudo`; brew without) — or, with no known manager, that fish can
+be installed from the system's package manager. It never
+installs anything itself and never runs `sudo`.
 `uninstall.sh` sources the installed face if present, runs
 `nexus_off`, and then prints plainly what remains — the files in the
 NexuShell home and the memory file — and that deleting them is the
@@ -186,8 +217,11 @@ loads the venv wizard's fish port from the same home, and wraps
 `fish_prompt` once for the inherited-venv marker.
 
 **What it does.** The recorder hangs on fish's `fish_postexec` event and
-hands each finished command to the engine's `remember`, silently,
-skipping empty commands and `nexus…` / `_nexus…` lines. When the face
+hands each finished command to the engine's `remember` with the shell
+tag `fish`, silently,
+skipping empty commands and `nexus…` / `_nexus…` lines. The face also
+sets `NEXUSHELL_SHELL=fish`, so a `suggest` asked from fish ranks what
+was learned in fish first, after folder. When the face
 loads, it runs one quiet `fish-sync`: the memory is merged, append-only,
 into fish's history file, so fish's native ghost text can offer anything
 NexuShell has remembered — including commands remembered under bash. The
@@ -359,16 +393,20 @@ binary present; the fish-dependent checks report NOT RUN without one).
 
 ### `nexushell-phases-test-loop.sh` — books, the card, install/uninstall
 
-34 checks (P1–P14) as described under Project books, the faces, and
+53 checks (P1–P15) as described under Project books, the faces, and
 the install scripts above: book suggestions before first use, book
 order, the dedupe, the `book` command and its no-book line, no leaks
 and no change for bookless folders, the activation card printed by
 `nexus_on` in both faces (the mark opens it, the COMMANDS.md pointer
 closes it; its absence from `nexus_off`),
 `install.sh` end to end with a pre-existing memory untouched and its
-missing-file refusal, `uninstall.sh` removing the block and deleting
+missing-file refusal, its fish handling (the face switched on when
+fish is present, still exactly once on a second run; the plain
+notice and the exact install command when fish is absent — a faked
+apt-get, a faked brew, and no known manager; and the refusal firing
+before any fish work), `uninstall.sh` removing the block and deleting
 nothing, and `stats` / `export` ignoring books.
-**Current result: 34 passed, 0 failed, 0 not run.**
+**Current result: 53 passed, 0 failed, 0 not run.**
 
 ### `nexushell-guide-test-loop.sh` — the guided setup
 
@@ -400,6 +438,32 @@ the COMMANDS.md pointer as its last line), the other-face bullet
 flipping with the other face's marked block, and the face loading
 cleanly — with a truthful card — when the wizard file is absent.
 **Current result: 29 passed, 0 failed, 0 not run.**
+
+### `nexushell-smart-test-loop.sh` — the Smart Mechanism
+
+56 checks (S1–S9): shell tagging through the engine (a `bash` tag, a
+`fish` tag, a two-argument remember staying untagged, an
+unrecognized shell value stored untagged rather than invented);
+tagging by both faces for real — the bash face through its
+`PROMPT_COMMAND` recorder, the fish face through a real fish's
+`fish_postexec` — with each face naming itself the asking shell
+through `NEXUSHELL_SHELL`; an old-format memory file with no shell
+fields loading, suggesting by the original order, counting as
+untagged in `nexus smart`, and accepting a tagged entry without
+breaking; the ranking order on fixed-timestamp fixtures — the
+original order with no shell known, the shell key outranking
+frequency, the folder key outranking the shell key, `--one`, the
+environment-variable road, and an unrecognized shell falling back
+to the original order; the `nexus smart` readout matched byte for
+byte against a known fixture; every `nexus form` rule in both
+directions, including the empty value's round trip; eight refusal
+cases (a pipe, quotes, a substitution, two `&&`, a plain command,
+a multi-token `set` value, a composed rule, a `$` value) each
+printing the plain refusal line and exiting 1; and a real guide
+run proving the both-shells step — both faces' states stated, the
+travel teaching present, and the finale's per-shell learning
+counts taken from the smart readout.
+**Current result: 56 passed, 0 failed, 0 not run.**
 
 ---
 

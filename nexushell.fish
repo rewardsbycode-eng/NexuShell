@@ -5,8 +5,9 @@
 #   [ -f "$HOME/.nexushell/nexushell.fish" ]; and source "$HOME/.nexushell/nexushell.fish"
 #   # <<< nexushell <<<
 # It does three things:
-#   1. remembers every command you run (with the folder you ran it in),
-#      through fish's fish_postexec event
+#   1. remembers every command you run (with the folder you ran it in,
+#      tagged with the shell it ran in - the Smart Mechanism's
+#      learning), through fish's fish_postexec event
 #   2. syncs the memory into fish's own history file when the face
 #      loads, so fish's native ghost text speaks with NexuShell's
 #      memory - including commands remembered in other shells
@@ -22,6 +23,10 @@
 
 set -q NEXUSHELL_HOME; or set -gx NEXUSHELL_HOME "$HOME/.nexushell"
 set _NEXUS_PY "$NEXUSHELL_HOME/nexushell.py"
+
+# This face is fish, so suggestions asked from here are for fish:
+# the engine ranks commands learned in fish first (after folder).
+set -gx NEXUSHELL_SHELL fish
 
 function nexus
     python3 "$_NEXUS_PY" $argv
@@ -68,7 +73,7 @@ function _nexus_remember --on-event fish_postexec
         case '' 'nexus*' '_nexus*'
             return
     end
-    python3 "$_NEXUS_PY" remember "$_cmd" "$PWD" >/dev/null 2>&1
+    python3 "$_NEXUS_PY" remember "$_cmd" "$PWD" fish >/dev/null 2>&1
 end
 
 # One quiet sync on load: the memory flows into fish's history, so

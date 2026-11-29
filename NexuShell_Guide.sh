@@ -54,15 +54,24 @@ point with Ctrl+C - a half-finished setup leaves nothing broken.
      answer skips fish, and the guide prints the one line to do
      it later. Nothing is installed on a single yes.
 
-  4. THE STARTER ENVIRONMENT. The venv wizard that rides inside
+  4. BOTH SHELLS. The guide checks both faces and tells you
+     each one's state. The memory and the venv wizard travel
+     between the shells: what you run in bash is offered back
+     in fish, and the other way round. Every remembered command
+     records the shell it ran in, and suggestions put what was
+     learned in the shell you are standing in first - fixed
+     rules over your own usage, never a guess. The command
+     nexus smart shows the learning, per shell, any time.
+
+  5. THE STARTER ENVIRONMENT. The venv wizard that rides inside
      NexuShell creates one starter environment named NexuShell,
      so the environment list has something real in it and you
      can see the wizard work. It lives in ~/.virtualenvs, and
      you can remove it any time with: venvrm NexuShell
 
-  5. THE FINALE. The guide shows you the whole list of your
-     environments, and a short summary of what is on and what
-     was skipped.
+  6. THE FINALE. The guide shows you the whole list of your
+     environments, what the memory has learned in each shell,
+     and a short summary of what is on and what was skipped.
 
 Your memory is one plain file ($DEST/memory.jsonl). Nothing is
 sent anywhere - there is no telemetry, no account, no server.
@@ -73,7 +82,7 @@ EOF
 # Step 1 - checks
 # ---------------------------------------------------------------
 say ""
-say "Step 1 of 5 - checks"
+say "Step 1 of 6 - checks"
 
 if ! command -v python3 >/dev/null 2>&1; then
     say "Python 3 is not on this machine, and NexuShell needs it -"
@@ -102,7 +111,7 @@ fi
 # Step 2 - NexuShell's own files (its own folder, no sudo)
 # ---------------------------------------------------------------
 say ""
-say "Step 2 of 5 - NexuShell's own files"
+say "Step 2 of 6 - NexuShell's own files"
 
 for f in nexushell.py nexushell.bash nexushell.fish venv-wizard.sh venv-wizard.fish; do
     if [ ! -f "$SRC/$f" ]; then
@@ -126,7 +135,7 @@ fi
 # Step 3 - the fish face
 # ---------------------------------------------------------------
 say ""
-say "Step 3 of 5 - the fish face"
+say "Step 3 of 6 - the fish face"
 
 FISH_STATE="skipped"
 LATER_FISH="fish -c 'source $DEST/nexushell.fish; nexus_on'"
@@ -244,10 +253,56 @@ else
 fi
 
 # ---------------------------------------------------------------
-# Step 4 - the hallmark: the starter environment
+# Step 4 - both shells: verify each face, say each one's state
 # ---------------------------------------------------------------
 say ""
-say "Step 4 of 5 - the starter environment"
+say "Step 4 of 6 - both shells, one memory"
+
+# The shell this guide was launched from, detected two honest
+# ways: $SHELL (the login shell the system records) first, then
+# the parent process's name. If neither names bash or fish, the
+# guide says so rather than guess.
+LAUNCH_SHELL=""
+case "${SHELL:-}" in
+    */bash) LAUNCH_SHELL="bash" ;;
+    */fish) LAUNCH_SHELL="fish" ;;
+esac
+if [ -z "$LAUNCH_SHELL" ]; then
+    PARENT_COMM=$(ps -p "$PPID" -o comm= 2>/dev/null | tr -d ' ')
+    case "$PARENT_COMM" in
+        bash|fish) LAUNCH_SHELL="$PARENT_COMM" ;;
+    esac
+fi
+if [ -n "$LAUNCH_SHELL" ]; then
+    say "  Launched from: $LAUNCH_SHELL (the guide itself runs under bash;"
+    say "    what matters is the faces, and both are checked here.)"
+else
+    say "  Launched from: not detected - neither \$SHELL nor the parent"
+    say "    process names bash or fish. The faces are checked either way."
+fi
+
+if [ -f "$HOME/.bashrc" ] && grep -q '^# >>> nexushell >>>$' "$HOME/.bashrc"; then
+    say "  Bash face: on - Alt+g completes the line you are typing from memory."
+else
+    say "  Bash face: off - step 2 switched it on, so this line is not"
+    say "    expected; run nexus_on in bash to switch it on."
+fi
+case "$FISH_STATE" in
+    on|"already on"|"installed, face on")
+        say "  Fish face: on - ghost text in fish, fed by the same memory." ;;
+    *)
+        say "  Fish face: $FISH_STATE - see step 3 for the road to switch it on." ;;
+esac
+say "  The memory and the wizard travel between the shells: step into"
+say "  either one and everything works. Suggestions put what was learned"
+say "  in the shell you are standing in first - fixed rules over your"
+say "  own usage, never a guess. nexus smart shows the learning."
+
+# ---------------------------------------------------------------
+# Step 5 - the hallmark: the starter environment
+# ---------------------------------------------------------------
+say ""
+say "Step 5 of 6 - the starter environment"
 
 VENV_STATE="skipped"
 STARTER_PREEXISTED=0
@@ -271,12 +326,21 @@ else
 fi
 
 # ---------------------------------------------------------------
-# Step 5 - the finale: the whole list, then the summary
+# Step 6 - the finale: the whole list, the learning, the summary
 # ---------------------------------------------------------------
 say ""
-say "Step 5 of 5 - your environments"
+say "Step 6 of 6 - your environments"
 say ""
 venvls
+
+say ""
+say "What the memory has learned so far, per shell"
+say "(nexus smart shows the whole record, any time):"
+python3 "$DEST/nexushell.py" smart | while IFS= read -r line; do
+    case "$line" in
+        entries:*|"  bash:"*|"  fish:"*|"  untagged:"*) say "  $line" ;;
+    esac
+done
 
 say ""
 say "==============================================================="

@@ -4,12 +4,17 @@
 #   [ -f "$HOME/.nexushell/nexushell.bash" ] && . "$HOME/.nexushell/nexushell.bash"
 #   # <<< nexushell <<<
 # It does three things:
-#   1. remembers every command you run (with the folder you ran it in)
+#   1. remembers every command you run (with the folder you ran it in,
+#      tagged with the shell it ran in - the Smart Mechanism's learning)
 #   2. Alt+g completes the line you are typing from that memory
 #   3. loads the venv wizard (venv / list / venvls / venvrm) from the same home
 
 NEXUSHELL_HOME="${NEXUSHELL_HOME:-$HOME/.nexushell}"
 _NEXUS_PY="$NEXUSHELL_HOME/nexushell.py"
+
+# This face is bash, so suggestions asked from here are for bash:
+# the engine ranks commands learned in bash first (after folder).
+export NEXUSHELL_SHELL="bash"
 
 nexus() { python3 "$_NEXUS_PY" "$@"; }
 
@@ -20,7 +25,7 @@ _nexus_remember() {
         ""|nexus*|_nexus*) return 0 ;;
         venv|venv\ *|venvls|venvls\ *|venvrm|venvrm\ *|list|deactivate) return 0 ;;
     esac
-    python3 "$_NEXUS_PY" remember "$_cmd" "$PWD" >/dev/null 2>&1
+    python3 "$_NEXUS_PY" remember "$_cmd" "$PWD" "bash" >/dev/null 2>&1
 }
 
 case ";${PROMPT_COMMAND:-};" in

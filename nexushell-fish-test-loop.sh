@@ -5,7 +5,7 @@
 # PATH; without one they are marked NOT RUN, never passed silently.
 # Interactive feel (real ghost text in a live terminal) is proven on
 # AVS's machines at install - this loop says so and does not claim it.
-SRC="$HOME/workspace/nexushell-fish-wizard-build"
+SRC="$(cd "$(dirname "$0")" && pwd)"
 T=$(mktemp -d)
 export NEXUSHELL_HOME="$T/.nexushell"
 py() { python3 "$SRC/nexushell.py" "$@"; }

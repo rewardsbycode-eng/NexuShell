@@ -14,6 +14,23 @@ ok()   { PASS=$((PASS+1)); echo "PASS  $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "FAIL  $1"; }
 skip() { SKIP=$((SKIP+1)); echo "NOT RUN  $1 (no fish binary)"; }
 eq()   { [ "$2" = "$3" ] && ok "$1" || { bad "$1"; echo "      want: $3"; echo "      got:  $2"; }; }
+BASHBIN=$(command -v bash || echo /bin/bash)
+
+# Controlled-PATH helpers for the P15 install.sh fish checks: a bin
+# dir that mirrors /usr/bin minus the named commands, so a run can
+# be made to see fish - or a package manager - as absent; and a fake
+# command, which only needs to exist for command -v to find it.
+makebin() {
+    local dir="$1"; shift
+    mkdir -p "$dir"
+    local excl=" $* " f b
+    for f in /usr/bin/*; do
+        b=$(basename "$f")
+        case "$excl" in *" $b "*) continue ;; esac
+        ln -s "$f" "$dir/$b" 2>/dev/null
+    done
+}
+fakebin() { printf '#!/bin/sh\nexit 0\n' > "$1"; chmod +x "$1"; }
 
 PROJ="$T/proj"; OTHER="$T/other"; THIRD="$T/third"; EMPTYBOOK="$T/emptybook"
 mkdir -p "$PROJ" "$OTHER" "$THIRD" "$EMPTYBOOK"
@@ -151,6 +168,61 @@ eq "P14a stats counts memory entries only" \
 py export "$T/exp.jsonl" >/dev/null
 eq "P14b export carries no book-only commands" \
    "$(grep -c 'make deploy' "$T/exp.jsonl")" "0"
+
+# P15 install.sh and fish: the face is switched on when fish is
+# here, and named plainly when it is not - install.sh itself never
+# installs anything and never runs sudo
+if [ -n "$FISH" ]; then
+    H7="$T/home7"; mkdir -p "$H7"; printf '# my bashrc\n' > "$H7/.bashrc"
+    OUT=$(cd "$SRC" && HOME="$H7" NEXUSHELL_HOME="$H7/.nexushell" bash install.sh)
+    eq "P15a fish present: block added to config.fish exactly once" \
+       "$(grep -c '^# >>> nexushell >>>$' "$H7/.config/fish/config.fish")" "1"
+    case "$OUT" in *"install: the fish face is on - open fish and the ghost text"*) ok "P15b fish present: the fish-face-on line prints" ;; *) bad "P15b fish present: the fish-face-on line prints" ;; esac
+    OUT=$(cd "$SRC" && HOME="$H7" NEXUSHELL_HOME="$H7/.nexushell" bash install.sh); RC=$?
+    case "$OUT" in *"install: the fish face is already on - nothing to do."*) ok "P15c second install: the already-on line prints" ;; *) bad "P15c second install: the already-on line prints" ;; esac
+    eq "P15d second install: block still exactly once" \
+       "$(grep -c '^# >>> nexushell >>>$' "$H7/.config/fish/config.fish")" "1"
+    eq "P15e second install exit code" "$RC" "0"
+else
+    skip "P15a fish present: block added to config.fish exactly once"
+    skip "P15b fish present: the fish-face-on line prints"
+    skip "P15c second install: the already-on line prints"
+    skip "P15d second install: block still exactly once"
+    skip "P15e second install exit code"
+fi
+
+# fish absent, a faked apt-get: the notice and the exact command
+BINA="$T/binA"; makebin "$BINA" fish dnf pacman brew apt-get; fakebin "$BINA/apt-get"
+H8="$T/home8"; mkdir -p "$H8"; printf '# my bashrc\n' > "$H8/.bashrc"
+OUT=$(env -i PATH="$BINA" HOME="$H8" NEXUSHELL_HOME="$H8/.nexushell" "$BASHBIN" "$SRC/install.sh" 2>&1); RC=$?
+case "$OUT" in *"install: fish is not installed on this machine, so the fish face is not switched on."*) ok "P15f fish absent: the not-installed notice prints" ;; *) bad "P15f fish absent: the not-installed notice prints" ;; esac
+case "$OUT" in *"install: fish adds suggestions as you type - the ghost text"*) ok "P15g fish absent: what fish adds is stated" ;; *) bad "P15g fish absent: what fish adds is stated" ;; esac
+case "$OUT" in *"install: install.sh never installs anything itself - to install fish, run: sudo apt-get install -y fish"*) ok "P15h fish absent: the apt command is named exactly" ;; *) bad "P15h fish absent: the apt command is named exactly" ;; esac
+case "$OUT" in *"install: then run ./install.sh again, and the fish face will be switched on."*) ok "P15i fish absent: the run-again line prints" ;; *) bad "P15i fish absent: the run-again line prints" ;; esac
+[ ! -f "$H8/.config/fish/config.fish" ] && ok "P15j fish absent: no fish block is written" || bad "P15j fish absent: no fish block is written"
+eq "P15k fish absent exit code" "$RC" "0"
+
+# fish absent, no known manager: the honest line, no invented command
+BINC="$T/binC"; makebin "$BINC" fish apt-get dnf pacman brew
+H9="$T/home9"; mkdir -p "$H9"; printf '# my bashrc\n' > "$H9/.bashrc"
+OUT=$(env -i PATH="$BINC" HOME="$H9" NEXUSHELL_HOME="$H9/.nexushell" "$BASHBIN" "$SRC/install.sh" 2>&1)
+case "$OUT" in *"install: fish is not installed on this machine, so the fish face is not switched on."*) ok "P15l no manager: the not-installed notice prints" ;; *) bad "P15l no manager: the not-installed notice prints" ;; esac
+case "$OUT" in *"install: install.sh never installs anything itself - fish can be installed from your system's package manager."*) ok "P15m no manager: the honest line prints" ;; *) bad "P15m no manager: the honest line prints" ;; esac
+case "$OUT" in *"to install fish, run:"*) bad "P15n no manager: no command is invented" ;; *) ok "P15n no manager: no command is invented" ;; esac
+
+# fish absent, a faked brew: its command, named without sudo
+BINB="$T/binB"; makebin "$BINB" fish apt-get dnf pacman; fakebin "$BINB/brew"
+H10="$T/home10"; mkdir -p "$H10"; printf '# my bashrc\n' > "$H10/.bashrc"
+OUT=$(env -i PATH="$BINB" HOME="$H10" NEXUSHELL_HOME="$H10/.nexushell" "$BASHBIN" "$SRC/install.sh" 2>&1)
+case "$OUT" in *"install: install.sh never installs anything itself - to install fish, run: brew install fish"*) ok "P15o fish absent: the brew command is named, without sudo" ;; *) bad "P15o fish absent: the brew command is named, without sudo" ;; esac
+case "$OUT" in *"install: fish is not installed on this machine, so the fish face is not switched on."*) ok "P15p brew machine: the not-installed notice prints" ;; *) bad "P15p brew machine: the not-installed notice prints" ;; esac
+case "$OUT" in *"install: then run ./install.sh again, and the fish face will be switched on."*) ok "P15q brew machine: the run-again line prints" ;; *) bad "P15q brew machine: the run-again line prints" ;; esac
+
+# the missing-file refusal fires before any fish work
+H11="$T/home11"; mkdir -p "$H11"
+OUT=$(HOME="$H11" NEXUSHELL_HOME="$H11/.nexushell" bash "$EMPTY/install.sh" 2>&1)
+case "$OUT" in *"install: nexushell.py is missing beside install.sh - stopping, nothing installed"*) ok "P15r refusal names the missing file, before any fish work" ;; *) bad "P15r refusal names the missing file, before any fish work" ;; esac
+[ ! -e "$H11/.config" ] && ok "P15s refusal: no fish config appears" || bad "P15s refusal: no fish config appears"
 
 echo "----------------------------------------"
 echo "RESULT: $PASS passed, $FAIL failed, $SKIP not run"
