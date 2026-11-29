@@ -18,6 +18,29 @@ Everything NexuShell knows lives in one plain file: `~/.nexushell/memory.jsonl`.
 
 A project can carry its own command book: a plain-text file named `.nexushell-book` in the project folder, one command per line (blank lines and lines starting with `#` are ignored). Stand in that folder and the book's commands are suggested before you have ever typed them there — they join your memory's suggestions as folder-local commands, in book order. `nexus book "<folder>"` prints a folder's book. Books belong to the project, not to the memory: `export`, `import`, and `stats` never touch them, and NexuShell never writes a book.
 
+## Two shells, your choice
+
+NexuShell works in two shells, and the choice is yours. Everything underneath is the same in both: the same memory file, the same venv wizard, the same project books, the same Arbiter.
+
+- **fish** — suggestions appear *as you type* (the ghost text): start a command and fish offers back what NexuShell remembers, inline, before you finish typing. If you like a shell that talks back while you type, fish is the one.
+- **bash** — the shell that is everywhere, already on nearly every machine you will ever sit at. Press **Alt+g** and the line you are typing completes from your memory.
+
+When NexuShell activates, it shows you an activation card — every feature, with its state on your machine. This is the card (the fish card names the ghost text and the bash face; the bash card names Alt+g and the fish face):
+
+```
+A product of MathSphere Nexus
+NexuShell Activated
+  - Memory: on - every command you run is remembered in ~/.nexushell/memory.jsonl
+  - Suggestions: Alt+g completes the line you are typing from memory (in fish: ghost text, as you type)
+  - The venv wizard: on - venv, list, venvls, venvrm, in bash and fish alike
+  - Project books: available - a folder's .nexushell-book joins its suggestions (nexus book <folder>)
+  - The Arbiter: available - nexus seal, verify, lock, rollback, audit (no seal yet)
+  - The fish face: on - ghost text in fish, fed by the same memory
+Every command is listed in COMMANDS.md.
+```
+
+Every command is listed in COMMANDS.md — the full command reference, in the repository beside the program files.
+
 ## Install (bash)
 
 You need Python 3 (standard library only — no dependencies).
@@ -50,12 +73,12 @@ Or the quiet way: `./install.sh` copies the files in and activates for you, with
 
 The guide (above) can do this for you: if fish is already installed it switches the face on; if it is not, it explains what fish adds, asks a plain yes/no, and — only if you answer yes and then type `yes install` at a second ask naming the exact install command — installs fish and switches the face on. Or by hand:
 
-1. Copy `nexushell.py` and `nexushell.fish` into `~/.nexushell/`. (`./install.sh` from the repository copies the fish face in too.)
+1. Copy `nexushell.py`, `nexushell.fish`, and `venv-wizard.fish` into `~/.nexushell/`. (`./install.sh` from the repository copies the fish face in too.)
 2. `source ~/.nexushell/nexushell.fish`
 3. `nexus_on` — this adds a marked block to your `~/.config/fish/config.fish` (a timestamped backup is taken first).
 4. Open a new shell. Commands you have run — in fish or in bash — appear as fish's own ghost text as you type.
 
-The venv wizard is a bash tool and does not ride in the fish face; use the bash face for `venv`, `list`, `venvls`, and `venvrm`.
+The venv wizard rides in this face too: `venv`, `list`, `venvls`, and `venvrm` work in fish exactly as in bash, and the active environment shows in your prompt as `(name)` — including an environment that was already active when you launched fish from another shell.
 
 ## The Arbiter
 
@@ -71,6 +94,6 @@ Everything the Arbiter keeps lives in one place: `~/.nexushell/arbiter/` — `se
 
 ## Status
 
-v0 — the first public release. Every part is proven by a test loop in this repository, run green in two environments (the builder's sandbox and the author's own machine): the engine and the bash layer by `nexushell-v0-test-loop.sh` (25 checks), the fish face by `nexushell-fish-test-loop.sh` (22 checks, against a real fish), and the Arbiter by `nexushell-arbiter-test-loop.sh` (34 checks). Project books, the activation mark, and the install/uninstall scripts are proven by a fourth loop, `nexushell-phases-test-loop.sh` (30 checks). The guided setup is proven by a fifth loop, `nexushell-guide-test-loop.sh` (25 checks).
+v0 — the first public release. Every part is proven by a test loop in this repository, run green in two environments (the builder's sandbox and the author's own machine): the engine and the bash layer by `nexushell-v0-test-loop.sh` (25 checks), the fish face by `nexushell-fish-test-loop.sh` (25 checks, against a real fish), and the Arbiter by `nexushell-arbiter-test-loop.sh` (34 checks). Project books, the activation card, and the install/uninstall scripts are proven by a fourth loop, `nexushell-phases-test-loop.sh` (34 checks). The guided setup is proven by a fifth loop, `nexushell-guide-test-loop.sh` (29 checks). The fish port of the venv wizard and the activation card in both faces are proven by a sixth loop, `nexushell-fish-wizard-test-loop.sh` (29 checks).
 
 Generous software, with built-in privacy.

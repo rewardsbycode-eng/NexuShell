@@ -34,7 +34,7 @@ point with Ctrl+C - a half-finished setup leaves nothing broken.
      (NexuShell needs it), is NexuShell already installed, and is
      the fish shell installed?
 
-  2. NEXUSHELL'S OWN FILES. Four program files are copied into
+  2. NEXUSHELL'S OWN FILES. Five program files are copied into
      $DEST - NexuShell's home, inside your home folder. No
      administrator rights (no sudo) are needed or used for this.
      Then the bash face is switched on: a marked block is added
@@ -43,7 +43,9 @@ point with Ctrl+C - a half-finished setup leaves nothing broken.
      memory file is never touched.
 
   3. THE FISH QUESTION. NexuShell also has a face for the fish
-     shell, where suggestions appear as you type. If fish is
+     shell, where suggestions appear as you type. The two shells
+     are your choice - the memory, the venv wizard, the project
+     books, and the Arbiter are the same in both. If fish is
      already installed, the guide simply switches that face on.
      If it is not, the guide explains what fish adds and asks
      you - twice. The first ask is a plain yes or no. The second
@@ -102,7 +104,7 @@ fi
 say ""
 say "Step 2 of 5 - NexuShell's own files"
 
-for f in nexushell.py nexushell.bash nexushell.fish venv-wizard.sh; do
+for f in nexushell.py nexushell.bash nexushell.fish venv-wizard.sh venv-wizard.fish; do
     if [ ! -f "$SRC/$f" ]; then
         say "guide: $f is missing beside NexuShell_Guide.sh - stopping, nothing installed"
         exit 1
@@ -110,8 +112,8 @@ for f in nexushell.py nexushell.bash nexushell.fish venv-wizard.sh; do
 done
 
 mkdir -p "$DEST"
-cp "$SRC/nexushell.py" "$SRC/nexushell.bash" "$SRC/nexushell.fish" "$SRC/venv-wizard.sh" "$DEST/"
-say "  Copied the four program files into $DEST (memory file untouched)."
+cp "$SRC/nexushell.py" "$SRC/nexushell.bash" "$SRC/nexushell.fish" "$SRC/venv-wizard.sh" "$SRC/venv-wizard.fish" "$DEST/"
+say "  Copied the five program files into $DEST (memory file untouched)."
 
 export NEXUSHELL_HOME="$DEST"
 . "$DEST/nexushell.bash"
@@ -143,7 +145,8 @@ if fish_face_on; then
 elif [ -n "$FISHBIN" ]; then
     if activate_fish_face; then
         say "  The fish face is on: open fish and the ghost text - suggestions"
-        say "  as you type, fed by your NexuShell memory - is working."
+        say "  as you type, fed by your NexuShell memory - is working. The"
+        say "  venv wizard works in fish too: venv, list, venvls, venvrm."
         FISH_STATE="on"
     else
         say "  The fish face would not switch on - see the message above."
@@ -166,6 +169,7 @@ else
     say "  fish is a shell that shows suggestions as you type - the ghost"
     say "  text. NexuShell's memory can speak through it, so what you run"
     say "  in bash can be offered back to you in fish, as you type it."
+    say "  The venv wizard works in fish too - the whole setup, both shells."
 
     if [ -z "$MGR" ]; then
         say "  No package manager the guide knows (apt, dnf, pacman, brew)"
@@ -204,7 +208,8 @@ else
                         FISHBIN=$(command -v fish || true)
                         if [ -n "$FISHBIN" ] && activate_fish_face; then
                             say "  fish is installed and the fish face is on: open"
-                            say "  fish and the ghost text is working."
+                            say "  fish and the ghost text is working. The venv"
+                            say "  wizard works in fish too."
                             FISH_STATE="installed, face on"
                         elif [ -n "$FISHBIN" ]; then
                             say "  fish is installed, but the face would not switch"
@@ -275,10 +280,19 @@ venvls
 
 say ""
 say "==============================================================="
-say "Setup summary"
-say "  Bash face: on - memory and Alt+g in bash."
-say "  Fish face: $FISH_STATE"
-say "  Starter environment NexuShell: $VENV_STATE"
+say "NexuShell Activated"
+say "  - Memory: on - every command you run is remembered in $DEST/memory.jsonl"
+say "  - Bash face: on - Alt+g completes the line you are typing from memory"
+say "  - Fish face: $FISH_STATE - ghost text in fish, fed by the same memory"
+say "  - The venv wizard: on - venv, list, venvls, venvrm, in bash and fish alike"
+say "  - Project books: available - a folder's .nexushell-book joins its suggestions (nexus book <folder>)"
+if [ -f "$DEST/arbiter/seal.json" ]; then
+    say "  - The Arbiter: available - nexus seal, verify, lock, rollback, audit (a seal is on record)"
+else
+    say "  - The Arbiter: available - nexus seal, verify, lock, rollback, audit (no seal yet)"
+fi
+say "  - Starter environment NexuShell: $VENV_STATE"
+say "Every command is listed in COMMANDS.md."
 say ""
 say "Three commands to know:"
 say "  venv <name>   create an environment, or step into one"

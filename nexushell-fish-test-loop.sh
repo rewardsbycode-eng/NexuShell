@@ -5,7 +5,7 @@
 # PATH; without one they are marked NOT RUN, never passed silently.
 # Interactive feel (real ghost text in a live terminal) is proven on
 # AVS's machines at install - this loop says so and does not claim it.
-SRC="$HOME/workspace/nexushell-guide-build"
+SRC="$HOME/workspace/nexushell-fish-wizard-build"
 T=$(mktemp -d)
 export NEXUSHELL_HOME="$T/.nexushell"
 py() { python3 "$SRC/nexushell.py" "$@"; }
@@ -105,6 +105,20 @@ else
     grep -q 'orphan' "$FH3/.config/fish/config.fish" && ok "F10f malformed block left untouched" || bad "F10f malformed block left untouched"
     "${F3ENV[@]}" "$FISH" -c 'source $NEXUSHELL_HOME/nexushell.fish; nexus_on' >/dev/null 2>&1; RC=$?
     eq "F10g malformed block: nexus_on refuses" "$RC" "1"
+
+    # F11 the wizard rides in the face when venv-wizard.fish is beside it
+    FH4="$T/fishhome4"; mkdir -p "$FH4/.nexushell"
+    cp "$SRC/nexushell.py" "$SRC/nexushell.fish" "$SRC/venv-wizard.fish" "$FH4/.nexushell/"
+    F4ENV=(env HOME="$FH4" XDG_DATA_HOME="$FH4/xdg" NEXUSHELL_HOME="$FH4/.nexushell")
+    ERR=$("${F4ENV[@]}" "$FISH" -c 'source $NEXUSHELL_HOME/nexushell.fish' 2>&1 >/dev/null)
+    eq "F11a face loads clean with the wizard beside it" "$ERR" ""
+    OUT=$("${F4ENV[@]}" "$FISH" -c 'source $NEXUSHELL_HOME/nexushell.fish; functions -q venv; and functions -q list; and functions -q venvls; and functions -q venvrm; and echo wizard-ok')
+    eq "F11b venv / list / venvls / venvrm defined in fish" "$OUT" "wizard-ok"
+    # F11c the inherited road: a venv already active when fish launches
+    # (VIRTUAL_ENV preset, no fish-side activation) still shows its marker
+    OUT=$(env HOME="$FH4" XDG_DATA_HOME="$FH4/xdg" NEXUSHELL_HOME="$FH4/.nexushell" VIRTUAL_ENV="$FH4/.virtualenvs/inheritedone" \
+        "$FISH" -c 'source $NEXUSHELL_HOME/nexushell.fish; fish_prompt | string collect')
+    case "$OUT" in *"(inheritedone)"*) ok "F11c inherited venv shows its marker in the fish prompt" ;; *) bad "F11c inherited venv shows its marker in the fish prompt"; echo "      got: $OUT" ;; esac
 fi
 
 echo "----------------------------------------"

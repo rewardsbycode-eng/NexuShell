@@ -124,15 +124,19 @@ stamped lifecycle: a timestamped backup
 (`.bashrc.nexushell-bak-YYYYMMDD-HHMMSS`) before any change, and a
 fail-stop refusal — file untouched, exit 1 — if the marked block is
 missing, duplicated, or malformed. On success, `nexus_on` prints the
-activation mark — `A product of MathSphere Nexus` — as its final line;
-`nexus_off` never prints it.
+activation card — the mark line (`A product of MathSphere Nexus`),
+`NexuShell Activated`, one bullet per feature with its state checked
+on this machine (the fish face's state is read from its marked block
+in `~/.config/fish/config.fish`; the Arbiter bullet names a seal only
+when its record is actually there), and the closing line
+`Every command is listed in COMMANDS.md.`; `nexus_off` never prints it.
 
 **The install scripts.** Three bash scripts live at the repository
 root beside this face. `NexuShell_Guide.sh` is the front door — the
 guided setup a new user runs first, and can re-run any time. It
 explains the whole process in plain words before touching anything,
 checks the machine (Python 3, an existing NexuShell home, fish),
-copies the four program files in and runs `nexus_on`, then handles
+copies the five program files in and runs `nexus_on`, then handles
 fish: the face is switched on if fish is present; if fish is absent,
 a plain yes/no ask, and then — only after a yes — a second ask that
 names the exact package-manager command and requires the literal
@@ -142,11 +146,12 @@ It then creates the starter environment with the wizard's
 environment list and a summary of what is on and what was skipped.
 A no anywhere skips that piece gracefully and prints the one line
 to do it later; re-runs refresh the program files and offer only
-what is missing. `install.sh` is the quiet path: it copies the four
+what is missing. `install.sh` is the quiet path: it copies the five
 program files (`nexushell.py`, `nexushell.bash`, `nexushell.fish`,
-`venv-wizard.sh`) into the NexuShell home, sources this face, and
-runs `nexus_on`; it refuses to run if any of the four files is
-missing beside it, and it never touches an existing `memory.jsonl`.
+`venv-wizard.sh`, `venv-wizard.fish`) into the NexuShell home,
+sources this face, and runs `nexus_on`; it refuses to run if any
+of the five files is missing beside it, and it never touches an
+existing `memory.jsonl`.
 `uninstall.sh` sources the installed face if present, runs
 `nexus_off`, and then prints plainly what remains — the files in the
 NexuShell home and the memory file — and that deleting them is the
@@ -176,7 +181,9 @@ machine, and the loop's own header says so.
 
 **What it is.** A fish layer, sourced from
 `~/.config/fish/config.fish` inside the same style of marked block. It
-defines `nexus`, the recorder, and `nexus_on` / `nexus_off` for fish.
+defines `nexus`, the recorder, and `nexus_on` / `nexus_off` for fish,
+loads the venv wizard's fish port from the same home, and wraps
+`fish_prompt` once for the inherited-venv marker.
 
 **What it does.** The recorder hangs on fish's `fish_postexec` event and
 hands each finished command to the engine's `remember`, silently,
@@ -189,9 +196,21 @@ already present (matched by command and timestamp) are not added again,
 and lines fish adds beyond `cmd`/`when` (such as `paths:` blocks) are
 preserved exactly. The lifecycle mirrors bash: timestamped backup first,
 fail-stop refusal on a missing, duplicated, or malformed block, and on
-success `nexus_on` prints the activation mark — `A product of
-MathSphere Nexus` — as its final line. The
-venv wizard does not ride in this face — it is a bash tool.
+success `nexus_on` prints the activation card — the mark line,
+`NexuShell Activated`, one bullet per feature with its state checked
+on this machine (the bash face's state is read from its marked block
+in `~/.bashrc`), and the closing line
+`Every command is listed in COMMANDS.md.`
+The venv wizard rides in this face too, from `venv-wizard.fish`
+beside the face (see The venv wizard); if that file is absent, the
+face still loads, without the wizard. The face also wraps
+`fish_prompt` once — the user's own prompt function is copied to
+`_nexus_inner_fish_prompt` and called, its output passed through
+untouched — so an environment already active when fish was launched
+still shows its `(name)` marker; environments activated inside fish
+are marked by `activate.fish` itself, and the wrapper adds nothing
+there (it checks for the `deactivate` function `activate.fish`
+defines, and stays silent while it exists).
 
 **Files.** `nexushell.fish` in the NexuShell home; the marked block in
 `~/.config/fish/config.fish`; backups beside it.
@@ -200,14 +219,17 @@ venv wizard does not ride in this face — it is a bash tool.
 engine) and to fish's history file: `$XDG_DATA_HOME/fish/fish_history`,
 or `~/.local/share/fish/fish_history` when `XDG_DATA_HOME` is not set.
 
-**How it is proven.** The fish test loop: 22 checks, **22 passed,
+**How it is proven.** The fish test loop: 25 checks, **25 passed,
 0 failed**, run against a real fish binary (fish 3.7.0) — sync creates
 a valid history file, a second sync adds 0, pre-existing history
 survives byte-identical and in order, backslash commands are escaped
 the way fish writes them and read back exactly by real fish, the face
 loads cleanly, the recorder writes to the memory, the next load syncs
-what the recorder remembered, and the full `nexus_on` / `nexus_off`
-lifecycle passes in real fish, including both malformed-block refusals.
+what the recorder remembered, the full `nexus_on` / `nexus_off`
+lifecycle passes in real fish, including both malformed-block refusals,
+and the wizard riding in the face with the inherited-venv prompt
+marker. The wizard's own behavior in fish is proven by the
+fish-wizard loop (see The test loops).
 Without a fish binary on PATH, the fish-dependent checks are reported
 NOT RUN, never passed silently. Live ghost text in a real terminal is
 proven at install, on the machine.
@@ -254,11 +276,17 @@ the audit log holding every event in order.
 
 ---
 
-## The venv wizard — `venv-wizard.sh`
+## The venv wizard — `venv-wizard.sh` and `venv-wizard.fish`
 
-**What it is.** Alexander's venv wizard, riding inside the bash face's
-activation — one tool, two jobs. Bash only; it is not loaded by the
-fish face.
+**What it is.** Alexander's venv wizard, riding inside both faces'
+activation — one tool, two jobs, in whichever shell the user
+chooses. `venv-wizard.fish` is a faithful port of the bash original:
+same search folders, same friendly-name rules, same messages, same
+refusals. Two differences are forced by the shell itself, and both
+are in the port's favor of honesty: activation sources the env's own
+`bin/activate.fish` (which shows the `(name)` prompt marker itself),
+and the "Activated:" line finds python with fish's `command -s`
+where bash uses `which`.
 
 **What it does.** It provides `venv` (create-or-activate), `list` (a
 numbered menu — pick by number or name and you are in), `venvls` (the
@@ -273,23 +301,29 @@ name. Names are deduplicated; reserved names (`list`, `venv`, `venvrm`,
 `venv`. New environments are created in `~/.virtualenvs` with
 `python3 -m venv`.
 
-**Files.** `venv-wizard.sh` in the NexuShell home. Sourcing it sets
-`VENV_HOME` (`~/.virtualenvs`) and `VENV_SEARCH_DIRS`, and creates
-`~/.virtualenvs` if it is not there.
+**Files.** `venv-wizard.sh` and `venv-wizard.fish` in the NexuShell
+home. Sourcing either sets `VENV_HOME` (`~/.virtualenvs`) and
+`VENV_SEARCH_DIRS`, and creates `~/.virtualenvs` if it is not there.
 
 **Where its data lives.** The environments themselves, under the search
 folders above — the wizard keeps no state file of its own.
 
 **How it is proven.** The v0 loop shows the wizard riding in with the
 bash face: after sourcing, its `list` and `venvrm` functions are
-defined (T8b, T8c). The loops do not create or delete a real
-environment; that behavior is the wizard's own, exercised in daily use.
+defined (T8b, T8c). The fish-wizard loop proves the port end to end
+against a real fish: create + activate, the prompt marker on both
+roads (activated in fish; inherited from a shell already standing in
+an env), `list` pick-by-number, `venvls`, `venvrm`'s blank/y
+confirmation and its refusal of the active env, `deactivate`, and
+the reserved-name and usage refusals — plus the activation card in
+both faces and the other-face bullet flipping with the other face's
+marked block.
 
 ---
 
 ## The test loops
 
-Five loops, all in this repository, each run against a throwaway HOME.
+Six loops, all in this repository, each run against a throwaway HOME.
 None of them claims the live-terminal feel; that is proven at install,
 on the machine.
 
@@ -314,8 +348,8 @@ custom home.)
 
 ### `nexushell-fish-test-loop.sh` — fish-sync and the fish face
 
-22 checks (F1–F10) as described under the fish face above.
-**Current result: 22 passed, 0 failed, 0 not run** (with a real fish
+25 checks (F1–F11) as described under the fish face above.
+**Current result: 25 passed, 0 failed, 0 not run** (with a real fish
 binary present; the fish-dependent checks report NOT RUN without one).
 
 ### `nexushell-arbiter-test-loop.sh` — the Arbiter commands
@@ -323,23 +357,26 @@ binary present; the fish-dependent checks report NOT RUN without one).
 34 checks (A1–A10) as described under the Arbiter store above.
 **Current result: 34 passed, 0 failed, 0 not run.**
 
-### `nexushell-phases-test-loop.sh` — books, the mark, install/uninstall
+### `nexushell-phases-test-loop.sh` — books, the card, install/uninstall
 
-30 checks (P1–P14) as described under Project books, the faces, and
+34 checks (P1–P14) as described under Project books, the faces, and
 the install scripts above: book suggestions before first use, book
 order, the dedupe, the `book` command and its no-book line, no leaks
-and no change for bookless folders, the activation mark as the final
-line of `nexus_on` in both faces (and its absence from `nexus_off`),
+and no change for bookless folders, the activation card printed by
+`nexus_on` in both faces (the mark opens it, the COMMANDS.md pointer
+closes it; its absence from `nexus_off`),
 `install.sh` end to end with a pre-existing memory untouched and its
 missing-file refusal, `uninstall.sh` removing the block and deleting
 nothing, and `stats` / `export` ignoring books.
-**Current result: 30 passed, 0 failed, 0 not run.**
+**Current result: 34 passed, 0 failed, 0 not run.**
 
 ### `nexushell-guide-test-loop.sh` — the guided setup
 
-25 checks (G1–G7): the fish-present path against a real fish (both
-faces switched on, the activation mark printed, the starter
-environment created and listed in the finale), a re-run that
+29 checks (G1–G7): the fish-present path against a real fish (both
+faces switched on, the activation mark printed, all five program
+files copied in, the starter
+environment created and listed in the finale, and the finale's
+activation card with the COMMANDS.md pointer), a re-run that
 duplicates nothing, the fish-absent paths with fish hidden from
 PATH (a no at the first ask installs nothing, prints the later
 line, and the rest of setup completes; a wrong second answer
@@ -349,7 +386,20 @@ fish is what gets "installed", and face activation is attempted
 against the stub — and the ordering proof that the whole process
 is explained before the first question. No real sudo and no real
 package install ever runs in this loop.
-**Current result: 25 passed, 0 failed, 0 not run.**
+**Current result: 29 passed, 0 failed, 0 not run.**
+
+### `nexushell-fish-wizard-test-loop.sh` — the fish wizard and the card
+
+29 checks (W1–W12) against a real fish, as described under the fish
+face and the venv wizard above: the face carrying the wizard,
+create + activate, the `(name)` prompt marker on both roads,
+`list` pick-by-number, `venvls`, `venvrm`'s confirmation and
+active-env refusal, `deactivate`, the reserved-name and usage
+refusals, the activation card in both faces (mark, title, bullets,
+the COMMANDS.md pointer as its last line), the other-face bullet
+flipping with the other face's marked block, and the face loading
+cleanly — with a truthful card — when the wizard file is absent.
+**Current result: 29 passed, 0 failed, 0 not run.**
 
 ---
 

@@ -73,6 +73,13 @@ if [ -n "$FISH" ]; then
        "$(grep -c '^# >>> nexushell >>>$' "$HA/.config/fish/config.fish")" "1"
     has "G1d the activation mark is printed" "$OUT" "A product of MathSphere Nexus"
     has "G1e the guide says the ghost text is working" "$OUT" "ghost text"
+    has "G1f the finale presents the activation card" "$OUT" "NexuShell Activated"
+    has "G1g the finale's card carries the COMMANDS.md pointer" "$OUT" \
+        "Every command is listed in COMMANDS.md."
+    has "G1h the finale names the wizard on in both shells" "$OUT" "The venv wizard: on"
+    [ -f "$HA/.nexushell/venv-wizard.fish" ] \
+        && ok "G1i the fifth program file (venv-wizard.fish) is copied in" \
+        || bad "G1i the fifth program file (venv-wizard.fish) is copied in"
     [ -f "$HA/.virtualenvs/NexuShell/bin/activate" ] \
         && ok "G5a starter environment NexuShell is created" \
         || bad "G5a starter environment NexuShell is created"

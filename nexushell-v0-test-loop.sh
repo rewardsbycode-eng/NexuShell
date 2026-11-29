@@ -3,7 +3,7 @@
 # layer at function level against a throwaway HOME. Interactive feel
 # (PROMPT_COMMAND capture, Alt+g in a live terminal) is proven on the
 # MSI at install - this loop says so and does not claim it.
-SRC="$HOME/workspace/nexushell-guide-build"
+SRC="$HOME/workspace/nexushell-fish-wizard-build"
 T=$(mktemp -d)
 export NEXUSHELL_HOME="$T/.nexushell"
 py() { python3 "$SRC/nexushell.py" "$@"; }

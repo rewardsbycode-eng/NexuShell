@@ -76,27 +76,34 @@ R2=$(NEXUSHELL_HOME="$H2/.nexushell" py suggest 'git' "$OTHER")
 eq "P8a suggestions identical with an unrelated book present" "$R2" "$R1"
 case "$R2" in *"git zebra"*) bad "P8b unrelated book does not leak" ;; *) ok "P8b unrelated book does not leak" ;; esac
 
-# P9 the activation mark: bash nexus_on ends with it, nexus_off never prints it
+# P9 the activation card: bash nexus_on prints it (the mark opens
+# it, the COMMANDS.md pointer closes it); nexus_off never prints it
 H3="$T/home3"; mkdir -p "$H3/.nexushell"
 cp "$SRC/nexushell.py" "$SRC/nexushell.bash" "$SRC/venv-wizard.sh" "$H3/.nexushell/"
 printf '# my bashrc\n' > "$H3/.bashrc"
 OUT=$(HOME="$H3" NEXUSHELL_HOME="$H3/.nexushell" bash -c '
   . "$HOME/.nexushell/nexushell.bash"; nexus_on')
-eq "P9a bash nexus_on final line is the mark" \
-   "$(printf '%s' "$OUT" | tail -n 1)" "A product of MathSphere Nexus"
+case "$OUT" in *"A product of MathSphere Nexus"*) ok "P9a bash nexus_on prints the mark (the card opens with it)" ;; *) bad "P9a bash nexus_on prints the mark (the card opens with it)" ;; esac
+case "$OUT" in *"NexuShell Activated"*) ok "P9b bash nexus_on prints the activation card" ;; *) bad "P9b bash nexus_on prints the activation card" ;; esac
+eq "P9c bash card final line is the COMMANDS.md pointer" \
+   "$(printf '%s' "$OUT" | tail -n 1)" "Every command is listed in COMMANDS.md."
 OUT=$(HOME="$H3" NEXUSHELL_HOME="$H3/.nexushell" bash -c '
   . "$HOME/.nexushell/nexushell.bash"; nexus_off')
-case "$OUT" in *"A product of MathSphere Nexus"*) bad "P9b bash nexus_off does not print the mark" ;; *) ok "P9b bash nexus_off does not print the mark" ;; esac
+case "$OUT" in *"A product of MathSphere Nexus"*) bad "P9d bash nexus_off does not print the mark" ;; *) ok "P9d bash nexus_off does not print the mark" ;; esac
 
-# P10 the activation mark in real fish
+# P10 the activation card in real fish
 if [ -n "$FISH" ]; then
     H4="$T/home4"; mkdir -p "$H4/.nexushell"
     cp "$SRC/nexushell.py" "$SRC/nexushell.fish" "$H4/.nexushell/"
     OUT=$(HOME="$H4" NEXUSHELL_HOME="$H4/.nexushell" "$FISH" -c 'source $NEXUSHELL_HOME/nexushell.fish; nexus_on')
-    eq "P10 fish nexus_on final line is the mark" \
-       "$(printf '%s' "$OUT" | tail -n 1)" "A product of MathSphere Nexus"
+    case "$OUT" in *"A product of MathSphere Nexus"*) ok "P10a fish nexus_on prints the mark (the card opens with it)" ;; *) bad "P10a fish nexus_on prints the mark (the card opens with it)" ;; esac
+    case "$OUT" in *"NexuShell Activated"*) ok "P10b fish nexus_on prints the activation card" ;; *) bad "P10b fish nexus_on prints the activation card" ;; esac
+    eq "P10c fish card final line is the COMMANDS.md pointer" \
+       "$(printf '%s' "$OUT" | tail -n 1)" "Every command is listed in COMMANDS.md."
 else
-    skip "P10 fish nexus_on final line is the mark"
+    skip "P10a fish nexus_on prints the mark"
+    skip "P10b fish nexus_on prints the activation card"
+    skip "P10c fish card final line is the COMMANDS.md pointer"
 fi
 
 # P11 install.sh end to end, with a pre-existing memory it must not touch
@@ -108,7 +115,8 @@ OUT=$(cd "$SRC" && HOME="$H5" NEXUSHELL_HOME="$H5/.nexushell" bash install.sh)
 [ -f "$H5/.nexushell/nexushell.py" ] && [ -f "$H5/.nexushell/nexushell.bash" ] \
     && ok "P11a install lands the engine and the bash face" || bad "P11a install lands the engine and the bash face"
 [ -f "$H5/.nexushell/nexushell.fish" ] && [ -f "$H5/.nexushell/venv-wizard.sh" ] \
-    && ok "P11b install lands the fish face and the wizard" || bad "P11b install lands the fish face and the wizard"
+    && [ -f "$H5/.nexushell/venv-wizard.fish" ] \
+    && ok "P11b install lands the fish face and both wizards" || bad "P11b install lands the fish face and both wizards"
 eq "P11c block added to .bashrc exactly once" \
    "$(grep -c '^# >>> nexushell >>>$' "$H5/.bashrc")" "1"
 case "$OUT" in *"A product of MathSphere Nexus"*) ok "P11d install prints the activation mark" ;; *) bad "P11d install prints the activation mark" ;; esac

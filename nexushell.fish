@@ -4,21 +4,54 @@
 #   # >>> nexushell >>>
 #   [ -f "$HOME/.nexushell/nexushell.fish" ]; and source "$HOME/.nexushell/nexushell.fish"
 #   # <<< nexushell <<<
-# It does two things:
+# It does three things:
 #   1. remembers every command you run (with the folder you ran it in),
 #      through fish's fish_postexec event
 #   2. syncs the memory into fish's own history file when the face
 #      loads, so fish's native ghost text speaks with NexuShell's
 #      memory - including commands remembered in other shells
-# The venv wizard is a bash tool and does NOT ride in this face:
-# in fish there is no venv / list / venvls / venvrm from NexuShell.
-# Use the bash face for the wizard.
+#   3. loads the venv wizard (venv / list / venvls / venvrm) from the
+#      same home - venv-wizard.fish, the fish port of the bash
+#      wizard, when it sits beside this face. The shell is the
+#      user's choice: both faces carry the full setup.
+# It also wraps fish_prompt once, so an environment that was already
+# active when fish was launched (its (name) marker lives in bash's
+# prompt string, which fish never reads) still shows its marker in
+# fish. Environments activated inside fish get their marker from
+# activate.fish itself; the wrapper stays silent there.
 
 set -q NEXUSHELL_HOME; or set -gx NEXUSHELL_HOME "$HOME/.nexushell"
 set _NEXUS_PY "$NEXUSHELL_HOME/nexushell.py"
 
 function nexus
     python3 "$_NEXUS_PY" $argv
+end
+
+# The venv wizard rides in this face too, when venv-wizard.fish sits
+# beside the face in the NexuShell home. If it is absent the face
+# still loads - the wizard is one part, not the whole.
+if test -f "$NEXUSHELL_HOME/venv-wizard.fish"
+    source "$NEXUSHELL_HOME/venv-wizard.fish"
+end
+
+# The prompt marker for the inherited road. activate.fish shows the
+# (name) marker itself for environments activated inside fish (and
+# defines deactivate while it does), so the wrapper adds the marker
+# only when a venv is active but no fish-side activation ran - fish
+# launched from a shell that was already standing in an environment.
+# The user's own fish_prompt is copied, never replaced: the wrapper
+# calls it and passes its output through untouched (byte-identical
+# when no marker is owed), so a custom prompt survives intact.
+if not functions -q _nexus_inner_fish_prompt
+    functions -c fish_prompt _nexus_inner_fish_prompt
+    function fish_prompt
+        set -l _inner (_nexus_inner_fish_prompt | string collect)
+        if set -q VIRTUAL_ENV; and not functions -q deactivate
+            printf '(%s) %s' (basename $VIRTUAL_ENV) "$_inner"
+        else
+            printf '%s' "$_inner"
+        end
+    end
 end
 
 function _nexus_fish_history_path
@@ -42,6 +75,34 @@ end
 # ghost text can offer anything NexuShell has remembered.
 python3 "$_NEXUS_PY" fish-sync (_nexus_fish_history_path) >/dev/null 2>&1
 
+# The activation card: printed by nexus_on on success. Every bullet
+# is checked on this machine at print time - the other face's state
+# is read from its marked block, the Arbiter's seal from its record;
+# what cannot be checked is worded as availability, never as state.
+function _nexus_card
+    echo "A product of MathSphere Nexus"
+    echo "NexuShell Activated"
+    echo "  - Memory: on - every command you run is remembered in $NEXUSHELL_HOME/memory.jsonl"
+    echo "  - Suggestions: ghost text - commands are offered back as you type"
+    if functions -q venv
+        echo "  - The venv wizard: on - venv, list, venvls, venvrm, in fish and bash alike"
+    else
+        echo "  - The venv wizard: not in this install - venv-wizard.fish is missing beside the face"
+    end
+    echo "  - Project books: available - a folder's .nexushell-book joins its suggestions (nexus book <folder>)"
+    if test -f "$NEXUSHELL_HOME/arbiter/seal.json"
+        echo "  - The Arbiter: available - nexus seal, verify, lock, rollback, audit (a seal is on record)"
+    else
+        echo "  - The Arbiter: available - nexus seal, verify, lock, rollback, audit (no seal yet)"
+    end
+    if grep -q '^# >>> nexushell >>>$' "$HOME/.bashrc" 2>/dev/null
+        echo "  - The bash face: on - the same memory and the same wizard in bash (Alt+g there)"
+    else
+        echo "  - The bash face: off - bash NexuShell_Guide.sh switches both faces on"
+    end
+    echo "Every command is listed in COMMANDS.md."
+end
+
 # Activate / End Task for the ~/.config/fish/config.fish block - the
 # same stamped lifecycle pattern as the bash face: timestamped backup
 # first; End Task removes only the marked block and FAILS STOPPED if
@@ -57,7 +118,7 @@ function nexus_on
 
     if test "$begins" = 1; and test "$ends" = 1
         echo "nexushell: already active in $rc (nothing changed)"
-        echo "A product of MathSphere Nexus"
+        _nexus_card
         return 0
     end
     if test "$begins" != 0; or test "$ends" != 0
@@ -82,7 +143,7 @@ function nexus_on
 
     printf '%s\n' '# >>> nexushell >>>' "$rcline" '# <<< nexushell <<<' >>"$rc"
     echo "nexushell: active. Open a new fish, or run: source $rc"
-    echo "A product of MathSphere Nexus"
+    _nexus_card
 end
 
 function nexus_off

@@ -32,11 +32,11 @@ bash NexuShell_Guide.sh
 
 It explains the whole process in plain words before touching
 anything, then works through five steps: checks (Python 3, an
-existing NexuShell home, fish); NexuShell's own files — the four
+existing NexuShell home, fish); NexuShell's own files — the five
 program files copied into the NexuShell home, then the bash face's
 `nexus_on`; the fish face; the starter environment; and a finale
-that prints the environment list (`venvls`) and a summary of what
-is on and what was skipped.
+that prints the environment list (`venvls`) and the activation
+card — every feature, with its state in this run.
 
 The fish step is the only one that can change the machine beyond
 NexuShell's own folder, and it follows the Double-Ask. If fish is
@@ -308,8 +308,14 @@ Before changing anything, it takes a timestamped backup
 (`~/.bashrc.nexushell-bak-YYYYMMDD-HHMMSS`). Running it when the block is
 already there changes nothing and says so. **If the markers are present
 but wrong — duplicated, or only one of the pair — `nexus_on` refuses,**
-exits 1, and leaves `.bashrc` untouched. On success, its final line is
-the activation mark: `A product of MathSphere Nexus`.
+exits 1, and leaves `.bashrc` untouched. On success it prints the
+activation card: the mark line (`A product of MathSphere Nexus`), then
+`NexuShell Activated`, then one bullet per feature with its state on
+this machine — memory, suggestions, the venv wizard, project books,
+the Arbiter (a seal is named only when its record is actually there),
+and the fish face's state, read from its marked block in
+`~/.config/fish/config.fish` — and the closing line
+`Every command is listed in COMMANDS.md.`
 
 ### `nexus_off`
 
@@ -342,9 +348,18 @@ one quiet `fish-sync` into your fish history file
 without an XDG home) — so fish's native ghost text can offer anything
 NexuShell has remembered, including commands remembered in other shells.
 
-The venv wizard is a bash tool and does **not** ride in this face: in fish
-there is no `venv` / `list` / `venvls` / `venvrm` from NexuShell. Use the
-bash face for the wizard.
+The venv wizard rides in this face too, from `~/.nexushell/venv-wizard.fish`
+beside the face: `venv` / `list` / `venvls` / `venvrm` work in fish as
+they do in bash (see The venv wizard). If that file is absent, the face
+still loads, without the wizard — and the activation card says so.
+
+The face also wraps `fish_prompt` once, so an environment that was
+already active when fish was launched — its `(name)` marker lives in
+the launching shell's prompt, which fish never reads — still shows
+its marker in fish. Your own `fish_prompt` is copied and called,
+never replaced, and its output passes through untouched. Environments
+activated inside fish get their marker from `activate.fish` itself;
+the wrapper stays silent there.
 
 ### `nexus_on`
 
@@ -360,8 +375,12 @@ lifecycle as bash: timestamped backup first, one marked block:
 Already active changes nothing. **Markers present but wrong: `nexus_on`
 refuses,** exits 1, and leaves the file untouched. If `config.fish` does
 not exist yet, its folder is created and the block is written into a
-fresh file. On success, its final line is the activation mark:
-`A product of MathSphere Nexus`.
+fresh file. On success it prints the activation card: the mark line
+(`A product of MathSphere Nexus`), then `NexuShell Activated`, then
+one bullet per feature with its state on this machine — memory,
+suggestions, the venv wizard, project books, the Arbiter, and the
+bash face's state, read from its marked block in `~/.bashrc` — and
+the closing line `Every command is listed in COMMANDS.md.`
 
 ### `nexus_off`
 
@@ -376,10 +395,13 @@ Empty commands, and anything starting with `nexus` or `_nexus`.
 
 ---
 
-## The venv wizard (bash face only)
+## The venv wizard (both faces)
 
-Rides in the same activation as the bash face, from
-`~/.nexushell/venv-wizard.sh`. It looks for environments in
+Rides in the same activation as both faces — from
+`~/.nexushell/venv-wizard.sh` in bash, and from
+`~/.nexushell/venv-wizard.fish` in fish, its port: the same four
+commands, the same behavior, in whichever shell you choose. It looks
+for environments in
 `~/.virtualenvs`, `~/venvs`, and your home folder (searched recursively),
 and it names each one by its folder — or, when the folder has a generic
 name (`venv`, `env`, `.venv`, `virtualenv`), by the folder that holds it,
