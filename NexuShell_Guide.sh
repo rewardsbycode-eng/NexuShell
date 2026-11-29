@@ -1,0 +1,291 @@
+#!/bin/bash
+# NexuShell_Guide - the guided setup (AVS's design). Run it from the
+# repository root:
+#   bash NexuShell_Guide.sh
+# The front door for a new user, and re-runnable any time. It
+# explains the whole process in plain words BEFORE touching
+# anything, checks the machine, installs NexuShell's own files,
+# asks about fish (two yeses before anything system-wide - the
+# house Double-Ask), creates the starter environment, and finishes
+# by showing the whole environment list. install.sh stays as the
+# quiet non-interactive path beside it. Nothing is sent anywhere,
+# ever.
+
+SRC="$(cd "$(dirname "$0")" && pwd)"
+DEST="${NEXUSHELL_HOME:-$HOME/.nexushell}"
+CONFIG_FISH="$HOME/.config/fish/config.fish"
+
+say() { printf '%s\n' "$*"; }
+
+# ---------------------------------------------------------------
+# The whole process, in plain words, before anything happens
+# ---------------------------------------------------------------
+cat << EOF
+===============================================================
+NexuShell - guided setup
+A product of MathSphere Nexus
+===============================================================
+
+Here is the whole process, before anything is checked or changed.
+Nothing happens until you have read this, and you can stop at any
+point with Ctrl+C - a half-finished setup leaves nothing broken.
+
+  1. CHECKS. The guide looks at your machine: is Python 3 here
+     (NexuShell needs it), is NexuShell already installed, and is
+     the fish shell installed?
+
+  2. NEXUSHELL'S OWN FILES. Four program files are copied into
+     $DEST - NexuShell's home, inside your home folder. No
+     administrator rights (no sudo) are needed or used for this.
+     Then the bash face is switched on: a marked block is added
+     to ~/.bashrc, with a timestamped backup taken first. If you
+     re-run the guide, the program files are refreshed - your
+     memory file is never touched.
+
+  3. THE FISH QUESTION. NexuShell also has a face for the fish
+     shell, where suggestions appear as you type. If fish is
+     already installed, the guide simply switches that face on.
+     If it is not, the guide explains what fish adds and asks
+     you - twice. The first ask is a plain yes or no. The second
+     ask names the exact command that would run, and you must
+     type the words "yes install" to agree to it. Any other
+     answer skips fish, and the guide prints the one line to do
+     it later. Nothing is installed on a single yes.
+
+  4. THE STARTER ENVIRONMENT. The venv wizard that rides inside
+     NexuShell creates one starter environment named NexuShell,
+     so the environment list has something real in it and you
+     can see the wizard work. It lives in ~/.virtualenvs, and
+     you can remove it any time with: venvrm NexuShell
+
+  5. THE FINALE. The guide shows you the whole list of your
+     environments, and a short summary of what is on and what
+     was skipped.
+
+Your memory is one plain file ($DEST/memory.jsonl). Nothing is
+sent anywhere - there is no telemetry, no account, no server.
+uninstall.sh ends the activation and deletes nothing.
+EOF
+
+# ---------------------------------------------------------------
+# Step 1 - checks
+# ---------------------------------------------------------------
+say ""
+say "Step 1 of 5 - checks"
+
+if ! command -v python3 >/dev/null 2>&1; then
+    say "Python 3 is not on this machine, and NexuShell needs it -"
+    say "it is the one thing this guide cannot install for you."
+    say "Install Python 3 (for example: sudo apt-get install -y python3),"
+    say "then run the guide again. Nothing was changed."
+    exit 1
+fi
+say "  Python 3: found ($(python3 --version 2>&1))"
+
+if [ -f "$DEST/nexushell.py" ]; then
+    say "  NexuShell home: already at $DEST - this run refreshes the"
+    say "    program files and offers only what is missing."
+else
+    say "  NexuShell home: new, at $DEST"
+fi
+
+FISHBIN=$(command -v fish || true)
+if [ -n "$FISHBIN" ]; then
+    say "  fish: found ($FISHBIN)"
+else
+    say "  fish: not installed (step 3 asks you about it)"
+fi
+
+# ---------------------------------------------------------------
+# Step 2 - NexuShell's own files (its own folder, no sudo)
+# ---------------------------------------------------------------
+say ""
+say "Step 2 of 5 - NexuShell's own files"
+
+for f in nexushell.py nexushell.bash nexushell.fish venv-wizard.sh; do
+    if [ ! -f "$SRC/$f" ]; then
+        say "guide: $f is missing beside NexuShell_Guide.sh - stopping, nothing installed"
+        exit 1
+    fi
+done
+
+mkdir -p "$DEST"
+cp "$SRC/nexushell.py" "$SRC/nexushell.bash" "$SRC/nexushell.fish" "$SRC/venv-wizard.sh" "$DEST/"
+say "  Copied the four program files into $DEST (memory file untouched)."
+
+export NEXUSHELL_HOME="$DEST"
+. "$DEST/nexushell.bash"
+if ! nexus_on; then
+    say "guide: activation stopped - see the message above"
+    exit 1
+fi
+
+# ---------------------------------------------------------------
+# Step 3 - the fish face
+# ---------------------------------------------------------------
+say ""
+say "Step 3 of 5 - the fish face"
+
+FISH_STATE="skipped"
+LATER_FISH="fish -c 'source $DEST/nexushell.fish; nexus_on'"
+
+fish_face_on() {
+    [ -f "$CONFIG_FISH" ] && grep -q '^# >>> nexushell >>>$' "$CONFIG_FISH"
+}
+
+activate_fish_face() {
+    NEXUSHELL_HOME="$DEST" fish -c 'source $NEXUSHELL_HOME/nexushell.fish; nexus_on'
+}
+
+if fish_face_on; then
+    say "  The fish face is already on - nothing to do."
+    FISH_STATE="already on"
+elif [ -n "$FISHBIN" ]; then
+    if activate_fish_face; then
+        say "  The fish face is on: open fish and the ghost text - suggestions"
+        say "  as you type, fed by your NexuShell memory - is working."
+        FISH_STATE="on"
+    else
+        say "  The fish face would not switch on - see the message above."
+        say "  Later, any time: $LATER_FISH"
+        FISH_STATE="skipped (activation failed)"
+    fi
+else
+    # A package manager whose command can be named exactly, or none.
+    MGR=""; INSTALL_CMD=""
+    if command -v apt-get >/dev/null 2>&1; then
+        MGR="apt";    INSTALL_CMD="sudo apt-get install -y fish"
+    elif command -v dnf >/dev/null 2>&1; then
+        MGR="dnf";    INSTALL_CMD="sudo dnf install -y fish"
+    elif command -v pacman >/dev/null 2>&1; then
+        MGR="pacman"; INSTALL_CMD="sudo pacman -S --noconfirm fish"
+    elif command -v brew >/dev/null 2>&1; then
+        MGR="brew";   INSTALL_CMD="brew install fish"
+    fi
+
+    say "  fish is a shell that shows suggestions as you type - the ghost"
+    say "  text. NexuShell's memory can speak through it, so what you run"
+    say "  in bash can be offered back to you in fish, as you type it."
+
+    if [ -z "$MGR" ]; then
+        say "  No package manager the guide knows (apt, dnf, pacman, brew)"
+        say "  was found, so the guide cannot install fish for you."
+        say "  Later, any time: install fish with your system's package"
+        say "  manager, then run: $LATER_FISH"
+        FISH_STATE="skipped (no known package manager)"
+    else
+        printf 'Do you want to install fish now? Type yes or no: '
+        read -r WANT || WANT=""
+        case "$(printf '%s' "$WANT" | tr 'A-Z' 'a-z')" in
+            yes|y)
+                say ""
+                say "  This is the agreeing step, so here is exactly what you"
+                say "  are agreeing to. This command will run on your machine:"
+                say "      $INSTALL_CMD"
+                if [ "$MGR" = "brew" ]; then
+                    say "  It runs as your own user - brew does not use sudo. It"
+                    say "  downloads fish from the Homebrew source and installs"
+                    say "  it on this machine. Nothing else is installed."
+                else
+                    say "  It runs with administrator rights (sudo). It downloads"
+                    say "  fish from your system's package source and installs"
+                    say "  it for the whole machine. Nothing else is installed."
+                fi
+                say "  NexuShell itself stays in your home folder either way."
+                printf 'Type exactly "yes install" to agree, or anything else to skip: '
+                read -r AGREE || AGREE=""
+                AGREE="$(printf '%s' "$AGREE" | sed -e 's/^ *//' -e 's/ *$//')"
+                if [ "$AGREE" = "yes install" ]; then
+                    say "  Installing fish now..."
+                    # Word splitting is intended: INSTALL_CMD is the one
+                    # exact command named above, never user input.
+                    if $INSTALL_CMD; then
+                        hash -r
+                        FISHBIN=$(command -v fish || true)
+                        if [ -n "$FISHBIN" ] && activate_fish_face; then
+                            say "  fish is installed and the fish face is on: open"
+                            say "  fish and the ghost text is working."
+                            FISH_STATE="installed, face on"
+                        elif [ -n "$FISHBIN" ]; then
+                            say "  fish is installed, but the face would not switch"
+                            say "  on - see the message above."
+                            say "  Later, any time: $LATER_FISH"
+                            FISH_STATE="installed, face skipped"
+                        else
+                            say "  The install ran, but fish is still not on the"
+                            say "  PATH, so the face is skipped."
+                            say "  Later, any time: $LATER_FISH"
+                            FISH_STATE="skipped (install did not provide fish)"
+                        fi
+                    else
+                        say "  The install command did not finish - fish is"
+                        say "  skipped, and NexuShell carries on without it."
+                        say "  Later, any time: $INSTALL_CMD   then   $LATER_FISH"
+                        FISH_STATE="skipped (install failed)"
+                    fi
+                else
+                    say "  Not agreed - fish is skipped, and nothing was installed."
+                    say "  Later, any time: $INSTALL_CMD   then   $LATER_FISH"
+                    FISH_STATE="skipped (not agreed)"
+                fi
+                ;;
+            *)
+                say "  No problem - fish is skipped, and nothing was installed."
+                say "  Later, any time: $INSTALL_CMD   then   $LATER_FISH"
+                FISH_STATE="skipped (your choice)"
+                ;;
+        esac
+    fi
+fi
+
+# ---------------------------------------------------------------
+# Step 4 - the hallmark: the starter environment
+# ---------------------------------------------------------------
+say ""
+say "Step 4 of 5 - the starter environment"
+
+VENV_STATE="skipped"
+STARTER_PREEXISTED=0
+[ -d "$HOME/.virtualenvs/NexuShell" ] && STARTER_PREEXISTED=1
+
+if venv NexuShell; then
+    if [ "$STARTER_PREEXISTED" = "1" ]; then
+        say "  The starter environment NexuShell was already there -"
+        say "  you are standing in it now (in this guide's shell)."
+        VENV_STATE="already there, now active"
+    else
+        say "  The starter environment NexuShell is created -"
+        say "  you are standing in it now (in this guide's shell)."
+        VENV_STATE="created, now active"
+    fi
+else
+    say "  The starter environment could not be created - python3 -m venv"
+    say "  failed on this machine. NexuShell itself is fully installed;"
+    say "  create an environment any time with: venv <name>"
+    VENV_STATE="skipped (venv creation failed)"
+fi
+
+# ---------------------------------------------------------------
+# Step 5 - the finale: the whole list, then the summary
+# ---------------------------------------------------------------
+say ""
+say "Step 5 of 5 - your environments"
+say ""
+venvls
+
+say ""
+say "==============================================================="
+say "Setup summary"
+say "  Bash face: on - memory and Alt+g in bash."
+say "  Fish face: $FISH_STATE"
+say "  Starter environment NexuShell: $VENV_STATE"
+say ""
+say "Three commands to know:"
+say "  venv <name>   create an environment, or step into one"
+say "  list          see all your environments and pick one"
+say "  Alt+g         in bash, complete the line you are typing from memory"
+say ""
+say "In a new shell, step into the starter environment with: venv NexuShell"
+say "Re-run this guide any time:  bash NexuShell_Guide.sh"
+say "  (from the repository folder - it offers only what is missing)"
+say "uninstall.sh ends the activation and deletes nothing."

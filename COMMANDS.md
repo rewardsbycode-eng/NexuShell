@@ -21,6 +21,52 @@ engine's usage text and exit with code 2.
 
 ---
 
+## The guided setup — `NexuShell_Guide.sh`
+
+Not a `nexus` command: a bash script at the repository root, and the
+front door for a new user.
+
+```
+bash NexuShell_Guide.sh
+```
+
+It explains the whole process in plain words before touching
+anything, then works through five steps: checks (Python 3, an
+existing NexuShell home, fish); NexuShell's own files — the four
+program files copied into the NexuShell home, then the bash face's
+`nexus_on`; the fish face; the starter environment; and a finale
+that prints the environment list (`venvls`) and a summary of what
+is on and what was skipped.
+
+The fish step is the only one that can change the machine beyond
+NexuShell's own folder, and it follows the Double-Ask. If fish is
+installed, the guide switches the fish face on. If it is not, the
+guide explains what fish adds — suggestions as you type — and asks
+a plain yes/no:
+
+```
+Do you want to install fish now? Type yes or no:
+```
+
+Only after a yes does it state exactly what will be agreed to —
+the package-manager command for the detected manager (apt, dnf,
+pacman, or brew), and that it runs with administrator rights,
+brew excepted — and require the literal answer:
+
+```
+Type exactly "yes install" to agree, or anything else to skip:
+```
+
+Any other answer skips fish gracefully and prints the one line to
+do it later; setup continues either way. The starter environment
+is created with the wizard's own `venv NexuShell`, and the guide
+finishes standing in it. The guide is re-runnable: later runs
+refresh the program files, skip what is done, and offer only what
+is missing — fish declined last time is asked about again.
+`install.sh` remains the quiet, non-interactive path.
+
+---
+
 ## The engine commands
 
 ### `nexus remember "<command>" "<folder>"`

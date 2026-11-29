@@ -22,12 +22,20 @@ A project can carry its own command book: a plain-text file named `.nexushell-bo
 
 You need Python 3 (standard library only — no dependencies).
 
+The guided way — one line from the repository root:
+
+    bash NexuShell_Guide.sh
+
+The guide explains the whole process in plain words before touching anything, checks your machine, copies the files in, switches the bash face on, and asks about fish (see Install (fish) below — nothing system-wide happens without two yeses). It creates a starter environment named `NexuShell`, and finishes by showing you the whole list of your environments. Re-run it any time: it refreshes the program files and offers only what is missing.
+
+Or by hand:
+
 1. Copy `nexushell.py`, `nexushell.bash`, and `venv-wizard.sh` into `~/.nexushell/`.
 2. `source ~/.nexushell/nexushell.bash`
 3. `nexus_on` — this adds a marked block to your `~/.bashrc` (a timestamped backup is taken first).
 4. Open a new shell. Type the start of a command you have run before, press **Alt+g**.
 
-Or one line from the repository: `./install.sh` copies the files in and activates for you. `./uninstall.sh` ends the activation, deletes nothing, and tells you plainly what remains.
+Or the quiet way: `./install.sh` copies the files in and activates for you, without the guide's questions. `./uninstall.sh` ends the activation, deletes nothing, and tells you plainly what remains.
 
 ## Commands
 
@@ -39,6 +47,8 @@ Or one line from the repository: `./install.sh` copies the files in and activate
 - `nexus_off` — remove the `~/.bashrc` block (backup first; it refuses if the block looks wrong). Your memory file stays — deleting it is your hand only.
 
 ## Install (fish)
+
+The guide (above) can do this for you: if fish is already installed it switches the face on; if it is not, it explains what fish adds, asks a plain yes/no, and — only if you answer yes and then type `yes install` at a second ask naming the exact install command — installs fish and switches the face on. Or by hand:
 
 1. Copy `nexushell.py` and `nexushell.fish` into `~/.nexushell/`. (`./install.sh` from the repository copies the fish face in too.)
 2. `source ~/.nexushell/nexushell.fish`
@@ -61,6 +71,6 @@ Everything the Arbiter keeps lives in one place: `~/.nexushell/arbiter/` — `se
 
 ## Status
 
-v0 — the first public release. Every part is proven by a test loop in this repository, run green in two environments (the builder's sandbox and the author's own machine): the engine and the bash layer by `nexushell-v0-test-loop.sh` (25 checks), the fish face by `nexushell-fish-test-loop.sh` (22 checks, against a real fish), and the Arbiter by `nexushell-arbiter-test-loop.sh` (34 checks). Project books, the activation mark, and the install/uninstall scripts are proven by a fourth loop, `nexushell-phases-test-loop.sh` (30 checks).
+v0 — the first public release. Every part is proven by a test loop in this repository, run green in two environments (the builder's sandbox and the author's own machine): the engine and the bash layer by `nexushell-v0-test-loop.sh` (25 checks), the fish face by `nexushell-fish-test-loop.sh` (22 checks, against a real fish), and the Arbiter by `nexushell-arbiter-test-loop.sh` (34 checks). Project books, the activation mark, and the install/uninstall scripts are proven by a fourth loop, `nexushell-phases-test-loop.sh` (30 checks). The guided setup is proven by a fifth loop, `nexushell-guide-test-loop.sh` (25 checks).
 
 Generous software, with built-in privacy.

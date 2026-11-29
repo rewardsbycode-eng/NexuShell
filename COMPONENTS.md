@@ -127,18 +127,34 @@ missing, duplicated, or malformed. On success, `nexus_on` prints the
 activation mark — `A product of MathSphere Nexus` — as its final line;
 `nexus_off` never prints it.
 
-**The install scripts.** Two bash scripts live at the repository root
-beside this face. `install.sh` copies the four program files
-(`nexushell.py`, `nexushell.bash`, `nexushell.fish`,
-`venv-wizard.sh`) into the NexuShell home, sources this face, and runs
-`nexus_on`; it refuses to run if any of the four files is missing
-beside it, and it never touches an existing `memory.jsonl`.
+**The install scripts.** Three bash scripts live at the repository
+root beside this face. `NexuShell_Guide.sh` is the front door — the
+guided setup a new user runs first, and can re-run any time. It
+explains the whole process in plain words before touching anything,
+checks the machine (Python 3, an existing NexuShell home, fish),
+copies the four program files in and runs `nexus_on`, then handles
+fish: the face is switched on if fish is present; if fish is absent,
+a plain yes/no ask, and then — only after a yes — a second ask that
+names the exact package-manager command and requires the literal
+answer `yes install` before anything runs (the house Double-Ask).
+It then creates the starter environment with the wizard's
+`venv NexuShell`, finishes standing in it, and prints the whole
+environment list and a summary of what is on and what was skipped.
+A no anywhere skips that piece gracefully and prints the one line
+to do it later; re-runs refresh the program files and offer only
+what is missing. `install.sh` is the quiet path: it copies the four
+program files (`nexushell.py`, `nexushell.bash`, `nexushell.fish`,
+`venv-wizard.sh`) into the NexuShell home, sources this face, and
+runs `nexus_on`; it refuses to run if any of the four files is
+missing beside it, and it never touches an existing `memory.jsonl`.
 `uninstall.sh` sources the installed face if present, runs
 `nexus_off`, and then prints plainly what remains — the files in the
 NexuShell home and the memory file — and that deleting them is the
-user's hand only. It deletes nothing itself. Both scripts are proven
-end to end by the phases test loop, against a throwaway HOME with a
-pre-existing memory whose hash never changes.
+user's hand only. It deletes nothing itself. `install.sh` and
+`uninstall.sh` are proven end to end by the phases test loop,
+against a throwaway HOME with a pre-existing memory whose hash
+never changes; the guide is proven by its own loop (see The test
+loops).
 
 **Files.** `nexushell.bash` in the NexuShell home; the marked block in
 `~/.bashrc`; backups beside it.
@@ -273,7 +289,7 @@ environment; that behavior is the wizard's own, exercised in daily use.
 
 ## The test loops
 
-Four loops, all in this repository, each run against a throwaway HOME.
+Five loops, all in this repository, each run against a throwaway HOME.
 None of them claims the live-terminal feel; that is proven at install,
 on the machine.
 
@@ -318,6 +334,22 @@ line of `nexus_on` in both faces (and its absence from `nexus_off`),
 missing-file refusal, `uninstall.sh` removing the block and deleting
 nothing, and `stats` / `export` ignoring books.
 **Current result: 30 passed, 0 failed, 0 not run.**
+
+### `nexushell-guide-test-loop.sh` — the guided setup
+
+25 checks (G1–G7): the fish-present path against a real fish (both
+faces switched on, the activation mark printed, the starter
+environment created and listed in the finale), a re-run that
+duplicates nothing, the fish-absent paths with fish hidden from
+PATH (a no at the first ask installs nothing, prints the later
+line, and the rest of setup completes; a wrong second answer
+attempts no install), the full Double-Ask path with shimmed `sudo`
+and `apt-get` — the named command runs through the shims, a stub
+fish is what gets "installed", and face activation is attempted
+against the stub — and the ordering proof that the whole process
+is explained before the first question. No real sudo and no real
+package install ever runs in this loop.
+**Current result: 25 passed, 0 failed, 0 not run.**
 
 ---
 
