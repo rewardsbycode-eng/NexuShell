@@ -29,7 +29,17 @@ You need Python 3 (standard library only — no dependencies).
 - `nexus forget "<exact command>"` — remove a command from memory
 - `nexus export <path>` / `nexus import <path>` — back up / restore the memory
 - `nexus stats` — how much your shell remembers
+- `nexus fish-sync <path>` — merge the memory into a fish history file (the fish face runs this for you when it loads)
 - `nexus_off` — remove the `~/.bashrc` block (backup first; it refuses if the block looks wrong). Your memory file stays — deleting it is your hand only.
+
+## Install (fish)
+
+1. Copy `nexushell.py` and `nexushell.fish` into `~/.nexushell/`.
+2. `source ~/.nexushell/nexushell.fish`
+3. `nexus_on` — this adds a marked block to your `~/.config/fish/config.fish` (a timestamped backup is taken first).
+4. Open a new shell. Commands you have run — in fish or in bash — appear as fish's own ghost text as you type.
+
+The venv wizard is a bash tool and does not ride in the fish face; use the bash face for `venv`, `list`, `venvls`, and `venvrm`.
 
 ## The Arbiter
 
@@ -45,6 +55,6 @@ Everything the Arbiter keeps lives in one place: `~/.nexushell/arbiter/` — `se
 
 ## Status
 
-v0 — the first working draft. The engine and the bash layer are proven by the test loop in this repository (`nexushell-v0-test-loop.sh`, 20 checks). A fish face, so fish users get true ghost-text suggestions from the same memory, is built and proven in the sandbox (`nexushell-fish-test-loop.sh`). The Arbiter is proven by `nexushell-arbiter-test-loop.sh`.
+v0 — the first public release. Every part is proven by a test loop in this repository, run green in two environments (the builder's sandbox and the author's own machine): the engine and the bash layer by `nexushell-v0-test-loop.sh` (25 checks), the fish face by `nexushell-fish-test-loop.sh` (22 checks, against a real fish), and the Arbiter by `nexushell-arbiter-test-loop.sh` (34 checks).
 
 Generous software, with built-in privacy.
