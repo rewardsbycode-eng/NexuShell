@@ -386,6 +386,15 @@ python3 "$DEST/nexushell.py" smart | while IFS= read -r line; do
     esac
 done
 
+if [ -z "${NEXUSHELL_CIRCUIT:-}" ]; then
+    say ""
+    say "The full circuit - NexuShell checks itself, live, and"
+    say "leaves a record of the run (circuit-log.jsonl):"
+    python3 "$DEST/nexushell.py" circuit guide | while IFS= read -r line; do
+        say "  $line"
+    done
+fi
+
 say ""
 say "==============================================================="
 say "NexuShell Activated"

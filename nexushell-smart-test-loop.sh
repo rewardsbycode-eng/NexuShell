@@ -116,8 +116,14 @@ cat > "$NEXUSHELL_HOME/memory.jsonl" << 'EOF'
 {"cmd": "git beta", "cwd": "/fix", "ts": 300, "shell": "fish"}
 {"cmd": "git gamma", "cwd": "/fix", "ts": 400}
 EOF
+# S5a and S5f premise "no shell known": the asking shell must be
+# scrubbed from the environment first - a loaded face exports
+# NEXUSHELL_SHELL, and the engine rightly honors it (see S5e), so
+# an unscrubbed run inherits the ambient shell and these two checks
+# measure the room instead of the fixture. (Found on the MSI,
+# 2026-11-29: 54/56 under a bash face, 56/56 under fish or unset.)
 eq "S5a no shell known: the original order (folder, frequency, recency)" \
-   "$(py suggest 'git' /fix | tr '\n' ' ')" "git beta git alpha git gamma "
+   "$(NEXUSHELL_SHELL= py suggest 'git' /fix | tr '\n' ' ')" "git beta git alpha git gamma "
 eq "S5b asking from fish: the fish-learned command leads" \
    "$(py suggest --shell fish 'git' /fix | tr '\n' ' ')" "git beta git alpha git gamma "
 eq "S5c asking from bash: the shell key outranks frequency" \
@@ -127,7 +133,7 @@ eq "S5d --one from bash takes the bash-learned command" \
 eq "S5e the environment variable names the asking shell the same way" \
    "$(NEXUSHELL_SHELL=bash py suggest 'git' /fix | tr '\n' ' ')" "git alpha git beta git gamma "
 eq "S5f an unrecognized shell value falls back to the original order" \
-   "$(py suggest --shell zsh 'git' /fix | tr '\n' ' ')" "git beta git alpha git gamma "
+   "$(NEXUSHELL_SHELL= py suggest --shell zsh 'git' /fix | tr '\n' ' ')" "git beta git alpha git gamma "
 
 # Fixture 2: the folder key still outranks the shell key.
 # git delta: fish x5 in /elsewhere. git epsilon: bash x1 in /fix.

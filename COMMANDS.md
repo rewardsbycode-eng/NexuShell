@@ -382,6 +382,25 @@ $ nexus audit
 audit: no events yet
 ```
 
+### `nexus circuit`
+
+The **full circuit**: a live self-check that exercises every engine op
+and every component surface through its real entry points, against a
+throwaway home that is removed afterwards — never your real memory —
+and appends a record of the run to `circuit-log.jsonl` in the NexuShell
+home (hash-chained, separate from `memory.jsonl`). **Every run is
+recorded, green or red.** The checklist checks itself twice: the op
+list is parsed from the engine's own dispatch, and the component files
+are enumerated from the engine's own directory, so an op or a file
+with no check makes the run **incomplete, never green**. Exclusions
+are named in the record with their reasons (the standing ones: the
+live-terminal keystroke path, which is the MSI rerun's ground, and
+the Guide's fish-install branch where fish is already present).
+Verdicts: `GREEN` (exit 0), `RED` or `INCOMPLETE` (exit 1), with
+failing checks named — the findings are the address-later list. The
+Guide also runs the circuit at its finale (suppressed inside a
+circuit run itself, so runs never recurse).
+
 ---
 
 ## The bash face
