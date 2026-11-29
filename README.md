@@ -14,6 +14,10 @@ A smart shell layer that remembers what you type and shows it back — with your
 
 Everything NexuShell knows lives in one plain file: `~/.nexushell/memory.jsonl`. Read it, copy it, back it up — it is yours. `nexus export <path>` writes the whole memory to one file; `nexus import <path>` brings it back, and older files keep working. Nothing is sent anywhere. There is no telemetry, no account, no server.
 
+## Project books
+
+A project can carry its own command book: a plain-text file named `.nexushell-book` in the project folder, one command per line (blank lines and lines starting with `#` are ignored). Stand in that folder and the book's commands are suggested before you have ever typed them there — they join your memory's suggestions as folder-local commands, in book order. `nexus book "<folder>"` prints a folder's book. Books belong to the project, not to the memory: `export`, `import`, and `stats` never touch them, and NexuShell never writes a book.
+
 ## Install (bash)
 
 You need Python 3 (standard library only — no dependencies).
@@ -22,6 +26,8 @@ You need Python 3 (standard library only — no dependencies).
 2. `source ~/.nexushell/nexushell.bash`
 3. `nexus_on` — this adds a marked block to your `~/.bashrc` (a timestamped backup is taken first).
 4. Open a new shell. Type the start of a command you have run before, press **Alt+g**.
+
+Or one line from the repository: `./install.sh` copies the files in and activates for you. `./uninstall.sh` ends the activation, deletes nothing, and tells you plainly what remains.
 
 ## Commands
 
@@ -34,7 +40,7 @@ You need Python 3 (standard library only — no dependencies).
 
 ## Install (fish)
 
-1. Copy `nexushell.py` and `nexushell.fish` into `~/.nexushell/`.
+1. Copy `nexushell.py` and `nexushell.fish` into `~/.nexushell/`. (`./install.sh` from the repository copies the fish face in too.)
 2. `source ~/.nexushell/nexushell.fish`
 3. `nexus_on` — this adds a marked block to your `~/.config/fish/config.fish` (a timestamped backup is taken first).
 4. Open a new shell. Commands you have run — in fish or in bash — appear as fish's own ghost text as you type.
@@ -55,6 +61,6 @@ Everything the Arbiter keeps lives in one place: `~/.nexushell/arbiter/` — `se
 
 ## Status
 
-v0 — the first public release. Every part is proven by a test loop in this repository, run green in two environments (the builder's sandbox and the author's own machine): the engine and the bash layer by `nexushell-v0-test-loop.sh` (25 checks), the fish face by `nexushell-fish-test-loop.sh` (22 checks, against a real fish), and the Arbiter by `nexushell-arbiter-test-loop.sh` (34 checks).
+v0 — the first public release. Every part is proven by a test loop in this repository, run green in two environments (the builder's sandbox and the author's own machine): the engine and the bash layer by `nexushell-v0-test-loop.sh` (25 checks), the fish face by `nexushell-fish-test-loop.sh` (22 checks, against a real fish), and the Arbiter by `nexushell-arbiter-test-loop.sh` (34 checks). Project books, the activation mark, and the install/uninstall scripts are proven by a fourth loop, `nexushell-phases-test-loop.sh` (30 checks).
 
 Generous software, with built-in privacy.

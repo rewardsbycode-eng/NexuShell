@@ -15,6 +15,7 @@ Commands:
   export "<path>"            write the whole memory to <path>
   import "<path>"            merge a memory file into this one
   fish-sync "<path>"         merge memory into a fish_history file
+  book "<folder>"            print the folder's .nexushell-book commands
   stats                      counts: entries, folders, top commands
   seal                       snapshot the memory under the Arbiter's seal
   verify                     compare the memory against the seal
@@ -27,6 +28,13 @@ Arbiter data lives in arbiter/ inside the NexuShell home:
 sealed-memory.jsonl (the sealed snapshot), seal.json (its record),
 LOCK (the lock marker), audit.jsonl (the append-only audit log),
 pre-rollback-memory.jsonl (the state kept before a rollback).
+
+Project books (Phase 5): a project folder may carry a plain-text
+.nexushell-book - one command per line, blank lines and lines
+starting with # ignored. suggest reads it for that folder and the
+book command prints it. The book belongs to the project, not to
+the memory: the engine reads it and never writes it, and export,
+import, and stats do not touch books.
 """
 import hashlib
 import json
@@ -164,12 +172,62 @@ def rank(prefix, cwd, entries):
     return [c for c, _ in ordered]
 
 
+def bookpath(folder):
+    return os.path.join(folder, ".nexushell-book")
+
+
+def load_book(folder):
+    """A project's own command book: one command per line in
+    .nexushell-book in the project folder, in book order. Blank
+    lines and lines starting with # are ignored, and a command
+    listed twice is kept once, at its first place. The book
+    belongs to the project, not to the memory: the engine reads
+    it and never writes it."""
+    cmds = []
+    path = bookpath(folder)
+    if not os.path.exists(path):
+        return cmds
+    with open(path, "r", encoding="utf-8", errors="replace") as f:
+        for line in f:
+            text = line.strip()
+            if not text or text.startswith("#"):
+                continue
+            if text not in cmds:
+                cmds.append(text)
+    return cmds
+
+
+def cmd_book(folder):
+    cmds = load_book(folder)
+    if not cmds:
+        print(f"book: no book in {folder}")
+        return 0
+    for c in cmds:
+        print(c)
+    return 0
+
+
 def cmd_suggest(args):
     one = "--one" in args
     args = [a for a in args if a != "--one"]
     prefix = args[0] if args else ""
     cwd = args[1] if len(args) > 1 else os.getcwd()
-    matches = rank(prefix, cwd, load_entries())
+    entries = load_entries()
+    matches = rank(prefix, cwd, entries)
+    # Project book: this folder's book commands join the pool as
+    # folder-local candidates, in book order, after the commands
+    # remembered in this folder and before all others. A command
+    # both remembered and in the book already appears once, at its
+    # remembered place. No book file: matches are exactly as ranked.
+    book = [c for c in load_book(cwd)
+            if c.startswith(prefix) and c != prefix and c not in matches]
+    if book:
+        local = {e["cmd"] for e in entries if e.get("cwd") == cwd}
+        cut = 0
+        for i, m in enumerate(matches):
+            if m in local:
+                cut = i + 1
+        matches = matches[:cut] + book + matches[cut:]
     if one:
         matches = matches[:1]
     else:
@@ -426,6 +484,8 @@ def main(argv):
         return cmd_import(rest[0])
     if op == "fish-sync" and len(rest) == 1:
         return cmd_fish_sync(rest[0])
+    if op == "book" and len(rest) == 1:
+        return cmd_book(rest[0])
     if op == "stats" and not rest:
         return cmd_stats()
     if op == "seal" and not rest:

@@ -57,6 +57,35 @@ git status
 
 The bash face's Alt+g key uses `suggest --one` on the line you are typing.
 
+**Project books.** If the folder you give carries a `.nexushell-book`
+file (one command per line; blank lines and lines starting with `#`
+are ignored), its commands join the pool for that folder: they count
+as folder-local, they keep their book order among themselves — after
+the commands remembered in that folder — and a command that is both
+remembered and in the book is printed once. With no book file,
+suggestions are exactly as described above.
+
+### `nexus book "<folder>"`
+
+Prints the commands in the folder's `.nexushell-book`, one per line,
+in book order. With no book there — or a book with no commands in
+it — it prints the plain line and still exits 0.
+
+```
+$ nexus book ~/project
+make deploy
+make test
+```
+
+```
+$ nexus book ~/elsewhere
+book: no book in /home/you/elsewhere
+```
+
+Books belong to projects, not to the memory: `export`, `import`, and
+`stats` do not read or write them, and the engine never changes a
+book file.
+
 ### `nexus forget "<exact command>"`
 
 Removes **every** entry whose command text matches exactly, and says how
@@ -233,7 +262,8 @@ Before changing anything, it takes a timestamped backup
 (`~/.bashrc.nexushell-bak-YYYYMMDD-HHMMSS`). Running it when the block is
 already there changes nothing and says so. **If the markers are present
 but wrong — duplicated, or only one of the pair — `nexus_on` refuses,**
-exits 1, and leaves `.bashrc` untouched.
+exits 1, and leaves `.bashrc` untouched. On success, its final line is
+the activation mark: `A product of MathSphere Nexus`.
 
 ### `nexus_off`
 
@@ -284,7 +314,8 @@ lifecycle as bash: timestamped backup first, one marked block:
 Already active changes nothing. **Markers present but wrong: `nexus_on`
 refuses,** exits 1, and leaves the file untouched. If `config.fish` does
 not exist yet, its folder is created and the block is written into a
-fresh file.
+fresh file. On success, its final line is the activation mark:
+`A product of MathSphere Nexus`.
 
 ### `nexus_off`
 

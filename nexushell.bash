@@ -55,6 +55,7 @@ nexus_on() {
 
     if [ "$begins" = "1" ] && [ "$ends" = "1" ]; then
         echo "nexushell: already active in $rc (nothing changed)"
+        echo "A product of MathSphere Nexus"
         return 0
     fi
     if [ "$begins" != "0" ] || [ "$ends" != "0" ]; then
@@ -77,6 +78,7 @@ nexus_on() {
         echo '# <<< nexushell <<<'
     } >> "$rc"
     echo "nexushell: active. Open a new shell, or run: source $rc"
+    echo "A product of MathSphere Nexus"
 }
 
 nexus_off() {

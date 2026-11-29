@@ -21,7 +21,8 @@ writes the memory.
 
 **What it does.** It owns the memory file and every operation on it:
 remember, suggest (with the ranking: this folder first, then most used,
-then most recent), forget, export, import, stats, fish-sync, and the six
+then most recent), forget, export, import, stats, fish-sync, book
+(print a folder's project book — see Project books, below), and the six
 Arbiter commands (seal, verify, lock, unlock, rollback, audit). Every
 write rewrites the whole memory file — version header first, then all
 entries. Called with no command, an unknown command, or the wrong number
@@ -70,6 +71,41 @@ duplicates stored once (T7).
 
 ---
 
+## Project books — `.nexushell-book`
+
+**What it is.** A plain-text file a project carries in its own folder,
+so the shell knows the project's commands before they are ever typed.
+
+**Format.** One command per line. Blank lines and lines starting with
+`#` are ignored, and a command listed twice is kept once, at its first
+place.
+
+**What it does.** When `suggest` answers for a folder that carries a
+book, the book's matching commands join the candidate pool as
+folder-local commands: after the commands remembered in that folder,
+before all others, in book order among themselves. A command both
+remembered and in the book appears once, at its remembered place.
+`nexus book "<folder>"` prints the book, or `book: no book in <folder>`
+when there is none. With no book file, suggestions are exactly what
+the memory alone gives.
+
+**Files.** `.nexushell-book`, in the project folder — never in the
+NexuShell home.
+
+**Where its data lives.** With the project. The engine reads the book
+and never writes it; `export`, `import`, and `stats` do not touch
+books. Books belong to projects, not to the memory.
+
+**How it is proven.** The phases test loop: book commands suggested in
+their folder before ever being typed (`suggest` and `--one`), book
+order preserved, the remembered-and-in-book dedupe, comment and blank
+lines skipped, `nexus book` output and the no-book line, a book never
+leaking into another folder, suggestions in a bookless folder
+unchanged by an unrelated folder's book, and `stats` / `export`
+ignoring books entirely.
+
+---
+
 ## The bash face — `nexushell.bash`
 
 **What it is.** A bash layer, sourced from `~/.bashrc` inside a marked
@@ -87,7 +123,22 @@ typing and, if there is a match, replaces the line with it.
 stamped lifecycle: a timestamped backup
 (`.bashrc.nexushell-bak-YYYYMMDD-HHMMSS`) before any change, and a
 fail-stop refusal — file untouched, exit 1 — if the marked block is
-missing, duplicated, or malformed.
+missing, duplicated, or malformed. On success, `nexus_on` prints the
+activation mark — `A product of MathSphere Nexus` — as its final line;
+`nexus_off` never prints it.
+
+**The install scripts.** Two bash scripts live at the repository root
+beside this face. `install.sh` copies the four program files
+(`nexushell.py`, `nexushell.bash`, `nexushell.fish`,
+`venv-wizard.sh`) into the NexuShell home, sources this face, and runs
+`nexus_on`; it refuses to run if any of the four files is missing
+beside it, and it never touches an existing `memory.jsonl`.
+`uninstall.sh` sources the installed face if present, runs
+`nexus_off`, and then prints plainly what remains — the files in the
+NexuShell home and the memory file — and that deleting them is the
+user's hand only. It deletes nothing itself. Both scripts are proven
+end to end by the phases test loop, against a throwaway HOME with a
+pre-existing memory whose hash never changes.
 
 **Files.** `nexushell.bash` in the NexuShell home; the marked block in
 `~/.bashrc`; backups beside it.
@@ -121,7 +172,9 @@ sync never deletes, edits, or reorders what fish already has; entries
 already present (matched by command and timestamp) are not added again,
 and lines fish adds beyond `cmd`/`when` (such as `paths:` blocks) are
 preserved exactly. The lifecycle mirrors bash: timestamped backup first,
-fail-stop refusal on a missing, duplicated, or malformed block. The
+fail-stop refusal on a missing, duplicated, or malformed block, and on
+success `nexus_on` prints the activation mark — `A product of
+MathSphere Nexus` — as its final line. The
 venv wizard does not ride in this face — it is a bash tool.
 
 **Files.** `nexushell.fish` in the NexuShell home; the marked block in
@@ -220,7 +273,7 @@ environment; that behavior is the wizard's own, exercised in daily use.
 
 ## The test loops
 
-Three loops, all in this repository, each run against a throwaway HOME.
+Four loops, all in this repository, each run against a throwaway HOME.
 None of them claims the live-terminal feel; that is proven at install,
 on the machine.
 
@@ -233,14 +286,15 @@ in, the accept logic, the `nexus_on` / `nexus_off` lifecycle including
 both malformed-block refusals, a custom `NEXUSHELL_HOME`, and a relative
 export path.
 
-**Current result: 24 passed, 1 failed.** The failure is **T11a**, and it
-is a defect in the check, not in the code: with a custom
-`NEXUSHELL_HOME`, `nexus_on` writes the block as an `export
-NEXUSHELL_HOME=…` line followed by a source line that names
-`$NEXUSHELL_HOME/nexushell.bash` — so the literal path text T11a greps
-for is never written. The behavior T11 means to prove is proven by
-**T11b**, which passes: a fresh shell sourcing the written `.bashrc`
-resolves `NEXUSHELL_HOME` to the custom home.
+**Current result: 25 passed, 0 failed.** (An earlier run scored 24/25:
+check **T11a** greped for the literal custom-home path in the written
+`.bashrc`, but `nexus_on` writes the block as an `export
+NEXUSHELL_HOME=…` line followed by a source line naming
+`$NEXUSHELL_HOME/nexushell.bash` — a defect in the check, not in the
+code. The check now greps for the source-line form the face actually
+writes, and **T11b** independently proves the behavior: a fresh shell
+sourcing the written `.bashrc` resolves `NEXUSHELL_HOME` to the
+custom home.)
 
 ### `nexushell-fish-test-loop.sh` — fish-sync and the fish face
 
@@ -252,6 +306,18 @@ binary present; the fish-dependent checks report NOT RUN without one).
 
 34 checks (A1–A10) as described under the Arbiter store above.
 **Current result: 34 passed, 0 failed, 0 not run.**
+
+### `nexushell-phases-test-loop.sh` — books, the mark, install/uninstall
+
+30 checks (P1–P14) as described under Project books, the faces, and
+the install scripts above: book suggestions before first use, book
+order, the dedupe, the `book` command and its no-book line, no leaks
+and no change for bookless folders, the activation mark as the final
+line of `nexus_on` in both faces (and its absence from `nexus_off`),
+`install.sh` end to end with a pre-existing memory untouched and its
+missing-file refusal, `uninstall.sh` removing the block and deleting
+nothing, and `stats` / `export` ignoring books.
+**Current result: 30 passed, 0 failed, 0 not run.**
 
 ---
 

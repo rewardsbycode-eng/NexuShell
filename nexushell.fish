@@ -57,6 +57,7 @@ function nexus_on
 
     if test "$begins" = 1; and test "$ends" = 1
         echo "nexushell: already active in $rc (nothing changed)"
+        echo "A product of MathSphere Nexus"
         return 0
     end
     if test "$begins" != 0; or test "$ends" != 0
@@ -81,6 +82,7 @@ function nexus_on
 
     printf '%s\n' '# >>> nexushell >>>' "$rcline" '# <<< nexushell <<<' >>"$rc"
     echo "nexushell: active. Open a new fish, or run: source $rc"
+    echo "A product of MathSphere Nexus"
 end
 
 function nexus_off
