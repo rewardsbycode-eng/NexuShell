@@ -1,0 +1,359 @@
+# NexuShell — Command Reference
+
+*A product of MathSphere Nexus*
+
+Every command NexuShell has, as the code defines it. Engine commands are
+typed through the `nexus` function that both shell faces install:
+
+```
+nexus <command> …
+```
+
+`nexus` is a thin wrapper — it runs the engine directly:
+
+```
+python3 ~/.nexushell/nexushell.py <command> …
+```
+
+The NexuShell home is `~/.nexushell` unless you set `NEXUSHELL_HOME` to
+somewhere else. Wrong command names and wrong argument counts print the
+engine's usage text and exit with code 2.
+
+---
+
+## The engine commands
+
+### `nexus remember "<command>" "<folder>"`
+
+Remembers one command, with the folder it was run in and the current time.
+This is the command the shell faces call for you after every command you
+run; you rarely type it yourself.
+
+```
+nexus remember "git status" "$PWD"
+```
+
+- The command text is stripped of leading and trailing space. Empty text
+  stores nothing and exits 0.
+- If the last entry in the memory is already this exact command in this
+  exact folder, nothing is stored again (no consecutive duplicates).
+- **While the memory is locked, `remember` refuses:** it prints
+  `remember: refused - the memory is locked (nexus unlock first)` to
+  stderr and exits 1.
+
+### `nexus suggest [--one] "<prefix>" "<folder>"`
+
+Prints the best matches from memory — commands that start with the prefix
+(the prefix itself is not a match). Best first, up to 5, or just the top
+one with `--one`. Ranking: commands typed in the folder you give first,
+then most often used, then most recent. The folder argument is optional;
+without it, the current folder is used. No match prints nothing and still
+exits 0.
+
+```
+$ nexus suggest "git st" "$PWD"
+git status
+```
+
+The bash face's Alt+g key uses `suggest --one` on the line you are typing.
+
+### `nexus forget "<exact command>"`
+
+Removes **every** entry whose command text matches exactly, and says how
+many it forgot.
+
+```
+$ nexus forget "git stash list"
+forgot 2 entr(ies)
+```
+
+### `nexus export "<path>"`
+
+Writes the whole memory — version header and all entries — to the path
+you give, and reports the count. Relative paths (no folder part) work.
+
+```
+$ nexus export ~/nexushell-backup.jsonl
+exported 42 entries to /home/you/nexushell-backup.jsonl
+```
+
+### `nexus import "<path>"`
+
+Merges a memory file (for example, an export from another machine) into
+this memory. An entry is added only if its command, folder, and timestamp
+together are not already present. The merged memory is kept in time
+order.
+
+```
+$ nexus import ~/nexushell-backup.jsonl
+imported 5 new entries (47 total)
+```
+
+### `nexus stats`
+
+Shows how much your shell remembers: the number of entries, the number of
+different folders they were typed in, and the five most-used commands.
+
+```
+$ nexus stats
+entries: 47
+folders: 6
+  12x  git status
+  9x  ls -la
+```
+
+### `nexus fish-sync "<path to fish_history>"`
+
+Merges the memory into a fish history file, so fish's own suggestions can
+offer what NexuShell remembers. The fish face runs this for you when it
+loads; you rarely type it yourself. It is **append-only**: entries already
+in the file are never deleted, edited, or reordered, and a memory entry is
+added only if that command with that timestamp is not already there. New
+entries are appended oldest first. Commands are escaped the way fish
+writes them (a backslash is doubled; a newline becomes `\n`). The file —
+and its folders — are created if they do not exist.
+
+```
+$ nexus fish-sync ~/.local/share/fish/fish_history
+fish-sync: added 3 entries (128 total)
+```
+
+A second run right after adds 0.
+
+### `nexus seal`
+
+Snapshots the memory under the Arbiter's seal: the snapshot is written to
+`~/.nexushell/arbiter/sealed-memory.jsonl`, and its record — the
+snapshot's SHA-256 hash, the entry count, and the time — to
+`~/.nexushell/arbiter/seal.json`. Sealing again replaces the old seal
+with the current state.
+
+```
+$ nexus seal
+sealed 47 entries (sha256 9f2c41ab07e3…)
+```
+
+**While the memory is locked, `seal` refuses** (exit 1) and the refusal
+is written to the audit log.
+
+### `nexus verify`
+
+Compares the memory against the seal, entry by entry (an entry is its
+command, folder, and timestamp together), and reports one of:
+
+```
+$ nexus verify
+verify: MATCH (47 entries)
+```
+
+```
+$ nexus verify
+verify: CHANGED (+3 added, -1 removed, 49 now vs 47 sealed)
+```
+
+Both answers exit 0. **With no seal, `verify` refuses:** it prints
+`verify: no seal — run nexus seal first` and exits 1.
+
+### `nexus lock`
+
+Freezes the memory. It writes the marker `~/.nexushell/arbiter/LOCK` and
+sets the memory file read-only. While locked:
+
+- `remember` refuses (above) — nothing new is remembered. Both shell
+  faces call `remember` silently, so your shell simply stops recording;
+  nothing errors in your face.
+- `seal` and `rollback` refuse.
+- Reading keeps working: `suggest`, `stats`, `export`, `verify`, `audit`.
+
+The lock is checked by `remember`, `seal`, and `rollback`; the read-only
+file is the second layer.
+
+```
+$ nexus lock
+locked
+```
+
+### `nexus unlock`
+
+Removes the lock marker and makes the memory file writable again.
+
+```
+$ nexus unlock
+unlocked
+```
+
+### `nexus rollback`
+
+Restores the sealed memory. First — always — the memory as it stands is
+kept at `~/.nexushell/arbiter/pre-rollback-memory.jsonl`, so rolling back
+never destroys the state you roll back from. Then the sealed snapshot is
+copied over the memory.
+
+```
+$ nexus rollback
+rolled back to the seal (47 entries); previous state kept as pre-rollback-memory.jsonl
+```
+
+**Refusals:** while locked, `rollback` refuses (exit 1); with no seal, it
+prints `rollback: refused - no seal (run nexus seal first)` and exits 1.
+Both refusals are written to the audit log.
+
+### `nexus audit`
+
+Prints the Arbiter's audit log, one JSON line per event, oldest first.
+Every Arbiter command — `seal`, `verify`, `lock`, `unlock`, `rollback` —
+appends its own event, including refused attempts (`audit` itself is not
+logged). With no events yet:
+
+```
+$ nexus audit
+audit: no events yet
+```
+
+---
+
+## The bash face
+
+Loaded from `~/.nexushell/nexushell.bash`. It remembers every command you
+run (through `PROMPT_COMMAND`, reading the newest line of your history),
+loads the venv wizard, and gives you:
+
+### `nexus_on`
+
+Activates NexuShell in `~/.bashrc`. It appends one marked block:
+
+```
+# >>> nexushell >>>
+[ -f "$HOME/.nexushell/nexushell.bash" ] && . "$HOME/.nexushell/nexushell.bash"
+# <<< nexushell <<<
+```
+
+(With a custom `NEXUSHELL_HOME`, the block exports that home first.)
+Before changing anything, it takes a timestamped backup
+(`~/.bashrc.nexushell-bak-YYYYMMDD-HHMMSS`). Running it when the block is
+already there changes nothing and says so. **If the markers are present
+but wrong — duplicated, or only one of the pair — `nexus_on` refuses,**
+exits 1, and leaves `.bashrc` untouched.
+
+### `nexus_off`
+
+Ends the activation: takes a timestamped backup, then removes only the
+marked block from `~/.bashrc`. **If the block is missing or malformed,
+`nexus_off` refuses,** exits 1, and leaves `.bashrc` untouched. Your
+memory file stays in `~/.nexushell` — deleting it is your hand only.
+
+### Alt+g
+
+While you type, pressing **Alt+g** replaces the line you are typing with
+the single best match from memory for that text, in the folder you are
+standing in (`suggest --one`). If there is no match, the line is left as
+it is.
+
+### What the bash recorder skips
+
+Your own housekeeping is not remembered: empty lines, anything starting
+with `nexus` or `_nexus`, and the venv wizard's own commands — `venv`,
+`venvls`, `venvrm`, `list`, and `deactivate`.
+
+---
+
+## The fish face
+
+Loaded from `~/.nexushell/nexushell.fish`. It remembers every command you
+run through fish's `fish_postexec` event, and when the face loads it runs
+one quiet `fish-sync` into your fish history file
+(`$XDG_DATA_HOME/fish/fish_history`, or `~/.local/share/fish/fish_history`
+without an XDG home) — so fish's native ghost text can offer anything
+NexuShell has remembered, including commands remembered in other shells.
+
+The venv wizard is a bash tool and does **not** ride in this face: in fish
+there is no `venv` / `list` / `venvls` / `venvrm` from NexuShell. Use the
+bash face for the wizard.
+
+### `nexus_on`
+
+Activates NexuShell in `~/.config/fish/config.fish`, with the same
+lifecycle as bash: timestamped backup first, one marked block:
+
+```
+# >>> nexushell >>>
+[ -f "$HOME/.nexushell/nexushell.fish" ]; and source "$HOME/.nexushell/nexushell.fish"
+# <<< nexushell <<<
+```
+
+Already active changes nothing. **Markers present but wrong: `nexus_on`
+refuses,** exits 1, and leaves the file untouched. If `config.fish` does
+not exist yet, its folder is created and the block is written into a
+fresh file.
+
+### `nexus_off`
+
+Takes a timestamped backup and removes only the marked block from
+`config.fish`. **Missing or malformed block: `nexus_off` refuses,** exits
+1, and leaves the file untouched. The memory file stays — deleting it is
+your hand only.
+
+### What the fish recorder skips
+
+Empty commands, and anything starting with `nexus` or `_nexus`.
+
+---
+
+## The venv wizard (bash face only)
+
+Rides in the same activation as the bash face, from
+`~/.nexushell/venv-wizard.sh`. It looks for environments in
+`~/.virtualenvs`, `~/venvs`, and your home folder (searched recursively),
+and it names each one by its folder — or, when the folder has a generic
+name (`venv`, `env`, `.venv`, `virtualenv`), by the folder that holds it,
+which is usually the project's name. New environments are created in
+`~/.virtualenvs`.
+
+### `venv <name>`
+
+Creates an environment or activates an existing one, by name. If an env
+with that name is found, it is activated. If not, a new one is created
+with `python3 -m venv` in `~/.virtualenvs/<name>` and then activated.
+
+```
+$ venv myproject
+Creating new env: myproject  ->  /home/you/.virtualenvs/myproject
+Activated: myproject  (python: /home/you/.virtualenvs/myproject/bin/python)
+```
+
+With no name, it prints a usage hint and returns 1. The names `list`,
+`venv`, `venvrm`, `venvls`, `deactivate`, and `activate` are reserved and
+refused.
+
+### `list`
+
+Shows your environments as a numbered menu and asks you to pick, by
+number or by name; picking activates it. A blank answer cancels. An
+invalid number or an unknown name is an error (returns 1). If no
+environments are found, it says where it looked and returns 1.
+
+```
+Available virtualenvs:
+----------------------------------------------------------------
+   1) myproject              /home/you/.virtualenvs/myproject
+   2) website                /home/you/website/.venv
+----------------------------------------------------------------
+Pick a number or name (blank to cancel):
+```
+
+### `venvls`
+
+Prints the environment names, one per line — the script-friendly list.
+With none found, it prints `No virtualenvs found.` and returns 0.
+
+### `venvrm <name>`
+
+Deletes an environment, by name — **only after you confirm** at a
+`[y/N]` prompt (`y`, `Y`, `yes`, or `YES` deletes; anything else
+cancels). With no name, it prints a usage line and returns 1. An unknown
+name is an error. The environment you are currently inside cannot be
+removed: it refuses and tells you to run `deactivate` first.
+
+---
+
+Generous software, with built-in privacy.

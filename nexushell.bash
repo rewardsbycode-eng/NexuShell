@@ -1,0 +1,97 @@
+# NexuShell layer - v0 draft (MS, 2026-11-27). For bash.
+# Sourced from ~/.bashrc inside the marked block that the install adds:
+#   # >>> nexushell >>>
+#   [ -f "$HOME/.nexushell/nexushell.bash" ] && . "$HOME/.nexushell/nexushell.bash"
+#   # <<< nexushell <<<
+# It does three things:
+#   1. remembers every command you run (with the folder you ran it in)
+#   2. Alt+g completes the line you are typing from that memory
+#   3. loads the venv wizard (venv / list / venvls / venvrm) from the same home
+
+NEXUSHELL_HOME="${NEXUSHELL_HOME:-$HOME/.nexushell}"
+_NEXUS_PY="$NEXUSHELL_HOME/nexushell.py"
+
+nexus() { python3 "$_NEXUS_PY" "$@"; }
+
+_nexus_remember() {
+    local _cmd
+    _cmd=$(history 1 | sed -e 's/^ *[0-9]\{1,\} *//')
+    case "$_cmd" in
+        ""|nexus*|_nexus*) return 0 ;;
+        venv|venv\ *|venvls|venvls\ *|venvrm|venvrm\ *|list|deactivate) return 0 ;;
+    esac
+    python3 "$_NEXUS_PY" remember "$_cmd" "$PWD" >/dev/null 2>&1
+}
+
+case ";${PROMPT_COMMAND:-};" in
+    *";_nexus_remember;"*) : ;;
+    *) PROMPT_COMMAND="_nexus_remember${PROMPT_COMMAND:+;$PROMPT_COMMAND}" ;;
+esac
+
+_nexus_accept() {
+    local _top
+    _top=$(python3 "$_NEXUS_PY" suggest --one "$READLINE_LINE" "$PWD" 2>/dev/null)
+    if [ -n "$_top" ]; then
+        READLINE_LINE="$_top"
+        READLINE_POINT=${#_top}
+    fi
+}
+bind -x '"\eg": _nexus_accept' 2>/dev/null
+
+# The venv wizard rides in the same activation - one tool, two jobs.
+if [ -f "$NEXUSHELL_HOME/venv-wizard.sh" ]; then
+    . "$NEXUSHELL_HOME/venv-wizard.sh"
+fi
+
+# Activate / End Task for the ~/.bashrc block - the venv wizard's stamped
+# lifecycle pattern: timestamped backup first; End Task removes only the
+# marked block and FAILS STOPPED if the block is missing or malformed.
+nexus_on() {
+    local rc="$HOME/.bashrc" bak begins ends rcline
+    begins=$(grep -c '^# >>> nexushell >>>$' "$rc" 2>/dev/null)
+    ends=$(grep -c '^# <<< nexushell <<<$' "$rc" 2>/dev/null)
+    begins=${begins:-0}
+    ends=${ends:-0}
+
+    if [ "$begins" = "1" ] && [ "$ends" = "1" ]; then
+        echo "nexushell: already active in $rc (nothing changed)"
+        return 0
+    fi
+    if [ "$begins" != "0" ] || [ "$ends" != "0" ]; then
+        echo "nexushell: marked block malformed in $rc (begin=$begins end=$ends) - stopping, $rc untouched"
+        return 1
+    fi
+
+    bak="$rc.nexushell-bak-$(date +%Y%m%d-%H%M%S)"
+    if [ -f "$rc" ]; then cp "$rc" "$bak" && echo "backup: $bak"; fi
+
+    if [ "$NEXUSHELL_HOME" = "$HOME/.nexushell" ]; then
+        rcline='[ -f "$HOME/.nexushell/nexushell.bash" ] && . "$HOME/.nexushell/nexushell.bash"'
+    else
+        rcline="export NEXUSHELL_HOME=$(printf '%q' "$NEXUSHELL_HOME"); [ -f \"\$NEXUSHELL_HOME/nexushell.bash\" ] && . \"\$NEXUSHELL_HOME/nexushell.bash\""
+    fi
+
+    {
+        echo '# >>> nexushell >>>'
+        echo "$rcline"
+        echo '# <<< nexushell <<<'
+    } >> "$rc"
+    echo "nexushell: active. Open a new shell, or run: source $rc"
+}
+
+nexus_off() {
+    local rc="$HOME/.bashrc" begins ends bline eline bak
+    begins=$(grep -c '^# >>> nexushell >>>$' "$rc" 2>/dev/null)
+    ends=$(grep -c '^# <<< nexushell <<<$' "$rc" 2>/dev/null)
+    bline=$(grep -n '^# >>> nexushell >>>$' "$rc" 2>/dev/null | cut -d: -f1)
+    eline=$(grep -n '^# <<< nexushell <<<$' "$rc" 2>/dev/null | cut -d: -f1)
+    if [ "$begins" != "1" ] || [ "$ends" != "1" ] || [ -z "$bline" ] || [ -z "$eline" ] || [ "$bline" -ge "$eline" ]; then
+        echo "nexushell: marked block missing or malformed (begin=$begins end=$ends) - stopping, $rc untouched"
+        return 1
+    fi
+    bak="$rc.nexushell-bak-$(date +%Y%m%d-%H%M%S)"
+    cp "$rc" "$bak"
+    sed -i '/^# >>> nexushell >>>$/,/^# <<< nexushell <<<$/d' "$rc"
+    echo "nexushell: removed from $rc (backup: $bak)"
+    echo "the memory file stays in $NEXUSHELL_HOME - delete it yourself if you want it gone"
+}

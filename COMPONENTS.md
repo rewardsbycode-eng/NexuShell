@@ -1,0 +1,258 @@
+# NexuShell — Components
+
+*A product of MathSphere Nexus*
+
+What NexuShell is made of, piece by piece: what each part is, what it
+does, where its files and data live, and how it is proven. Everything
+below is read from the sources in this repository.
+
+NexuShell's home is `~/.nexushell` unless `NEXUSHELL_HOME` says
+otherwise. Nothing in any component sends anything anywhere: no
+telemetry, no account, no server.
+
+---
+
+## The memory engine — `nexushell.py`
+
+**What it is.** One Python 3 program, standard library only
+(`hashlib`, `json`, `os`, `shutil`, `sys`, `time`, `Counter`) — no
+dependencies, nothing to install. It is the only part that reads and
+writes the memory.
+
+**What it does.** It owns the memory file and every operation on it:
+remember, suggest (with the ranking: this folder first, then most used,
+then most recent), forget, export, import, stats, fish-sync, and the six
+Arbiter commands (seal, verify, lock, unlock, rollback, audit). Every
+write rewrites the whole memory file — version header first, then all
+entries. Called with no command, an unknown command, or the wrong number
+of arguments, it prints its usage text and exits 2.
+
+**Files.** `nexushell.py`, in the NexuShell home.
+
+**Where its data lives.** The memory file and the Arbiter store, below.
+
+**How it is proven.** All three test loops drive this program; between
+them they cover every subcommand it dispatches.
+
+---
+
+## The memory file — `memory.jsonl`
+
+**What it is.** One plain text file: the whole of what NexuShell knows.
+
+**Format.** JSON Lines. The first line is a version header:
+
+```
+{"v": 1, "kind": "nexushell-memory"}
+```
+
+Each line after it is one remembered command:
+
+```
+{"cmd": "git status", "cwd": "/home/you/project", "ts": 1764374400}
+```
+
+`cmd` is the command text, `cwd` the folder it was typed in, `ts` the
+time in unix seconds.
+
+**The damaged-line rule.** The reader skips blank lines, lines that do
+not parse, and parsed lines that are not objects with a `cmd`. A damaged
+line never breaks the memory, and older files keep working — the header
+line itself is skipped by the same rule.
+
+**Where it lives.** `$NEXUSHELL_HOME/memory.jsonl` — by default
+`~/.nexushell/memory.jsonl`. While the memory is locked, the Arbiter
+also sets this file read-only (mode 0444; 0644 when unlocked).
+
+**How it is proven.** The v0 loop writes a non-JSON line into the file
+and shows suggestions still answering (T6), and shows consecutive
+duplicates stored once (T7).
+
+---
+
+## The bash face — `nexushell.bash`
+
+**What it is.** A bash layer, sourced from `~/.bashrc` inside a marked
+block (`# >>> nexushell >>>` … `# <<< nexushell <<<`). It defines the
+`nexus` function, the recorder, the Alt+g key, and the `nexus_on` /
+`nexus_off` lifecycle, and it loads the venv wizard from the same home.
+
+**What it does.** After every prompt, the recorder takes the newest line
+of your bash history, strips its number, and hands it to the engine's
+`remember` — silently, in the background of your prompt. It skips empty
+lines, `nexus…` and `_nexus…` lines, and the wizard's own commands.
+Alt+g (`bind -x` on `\eg`) runs `suggest --one` on the line you are
+typing and, if there is a match, replaces the line with it.
+`nexus_on` / `nexus_off` add and remove the `.bashrc` block under the
+stamped lifecycle: a timestamped backup
+(`.bashrc.nexushell-bak-YYYYMMDD-HHMMSS`) before any change, and a
+fail-stop refusal — file untouched, exit 1 — if the marked block is
+missing, duplicated, or malformed.
+
+**Files.** `nexushell.bash` in the NexuShell home; the marked block in
+`~/.bashrc`; backups beside it.
+
+**Where its data lives.** It keeps no data of its own; everything it
+records lands in the memory file.
+
+**How it is proven.** The v0 loop (T8–T11): the functions load, the
+wizard rides in, the accept logic completes a line, the block is added
+exactly once with a backup, removed cleanly, the rest of `.bashrc` is
+untouched, and both lifecycle commands refuse a malformed block. The
+loop proves functions, not the live-terminal feel — `PROMPT_COMMAND`
+capture and Alt+g in a real terminal are proven at install, on the
+machine, and the loop's own header says so.
+
+---
+
+## The fish face — `nexushell.fish`
+
+**What it is.** A fish layer, sourced from
+`~/.config/fish/config.fish` inside the same style of marked block. It
+defines `nexus`, the recorder, and `nexus_on` / `nexus_off` for fish.
+
+**What it does.** The recorder hangs on fish's `fish_postexec` event and
+hands each finished command to the engine's `remember`, silently,
+skipping empty commands and `nexus…` / `_nexus…` lines. When the face
+loads, it runs one quiet `fish-sync`: the memory is merged, append-only,
+into fish's history file, so fish's native ghost text can offer anything
+NexuShell has remembered — including commands remembered under bash. The
+sync never deletes, edits, or reorders what fish already has; entries
+already present (matched by command and timestamp) are not added again,
+and lines fish adds beyond `cmd`/`when` (such as `paths:` blocks) are
+preserved exactly. The lifecycle mirrors bash: timestamped backup first,
+fail-stop refusal on a missing, duplicated, or malformed block. The
+venv wizard does not ride in this face — it is a bash tool.
+
+**Files.** `nexushell.fish` in the NexuShell home; the marked block in
+`~/.config/fish/config.fish`; backups beside it.
+
+**Where its data lives.** It writes to the memory file (through the
+engine) and to fish's history file: `$XDG_DATA_HOME/fish/fish_history`,
+or `~/.local/share/fish/fish_history` when `XDG_DATA_HOME` is not set.
+
+**How it is proven.** The fish test loop: 22 checks, **22 passed,
+0 failed**, run against a real fish binary (fish 3.7.0) — sync creates
+a valid history file, a second sync adds 0, pre-existing history
+survives byte-identical and in order, backslash commands are escaped
+the way fish writes them and read back exactly by real fish, the face
+loads cleanly, the recorder writes to the memory, the next load syncs
+what the recorder remembered, and the full `nexus_on` / `nexus_off`
+lifecycle passes in real fish, including both malformed-block refusals.
+Without a fish binary on PATH, the fish-dependent checks are reported
+NOT RUN, never passed silently. Live ghost text in a real terminal is
+proven at install, on the machine.
+
+---
+
+## The Arbiter store — `~/.nexushell/arbiter/`
+
+**What it is.** The Arbiter's shelf inside the NexuShell home: five
+plain files that seal the memory's state, prove it later, and keep a
+road back. Created on first use by whichever Arbiter command needs it.
+
+**The files, and each one's job:**
+
+- **`sealed-memory.jsonl`** — the sealed snapshot of the memory, in the
+  memory's own format (version header + entries), written by `seal`.
+- **`seal.json`** — the seal's record, one JSON line:
+  `{"sha256": …, "entries": N, "ts": …}` — the snapshot's SHA-256 hash,
+  its entry count, and when it was sealed. `verify` and `rollback` read
+  the seal from this record and the snapshot together; if either is
+  missing or the record does not parse, there is no seal.
+- **`LOCK`** — the lock marker. Its existence is the lock: it holds one
+  line, `locked <timestamp>`. While it exists, `remember`, `seal`, and
+  `rollback` refuse, and the memory file itself is set read-only.
+  `unlock` removes the marker and restores the memory's permissions.
+- **`pre-rollback-memory.jsonl`** — the memory exactly as it stood just
+  before the most recent `rollback`, copied before the seal is restored
+  (or written as an empty memory if there was no memory file). Rolling
+  back never destroys the state it replaces.
+- **`audit.jsonl`** — the append-only audit log: one JSON object per
+  Arbiter event, `{"event": …, "ts": …, "result": …}`. Every `seal`,
+  `verify`, `lock`, `unlock`, and `rollback` appends its own event —
+  including refused attempts, recorded as `refused: …`. The log is only
+  ever appended to; `nexus audit` prints it and is not itself logged.
+
+**How it is proven.** The Arbiter test loop: 34 checks, **34 passed,
+0 failed** — seal on an empty memory, verify MATCH, verify CHANGED with
+the right counts, lock refusing `remember` with the memory byte-unchanged
+while `suggest` still answers, seal and rollback refusing while locked,
+unlock restoring remembering, rollback restoring the seal byte-for-byte
+with the replaced state kept (and holding the command that was rolled
+away), verify with no seal refusing, re-seal updating the record, and
+the audit log holding every event in order.
+
+---
+
+## The venv wizard — `venv-wizard.sh`
+
+**What it is.** Alexander's venv wizard, riding inside the bash face's
+activation — one tool, two jobs. Bash only; it is not loaded by the
+fish face.
+
+**What it does.** It provides `venv` (create-or-activate), `list` (a
+numbered menu — pick by number or name and you are in), `venvls` (the
+plain, script-friendly list), and `venvrm` (delete, only after a
+`[y/N]` confirmation, and never the environment you are standing in).
+It finds environments by scanning for `bin/activate` under
+`~/.virtualenvs`, `~/venvs`, and the home folder (recursively, skipping
+`.git`), and names each env by its folder — or, for generic folder
+names (`venv`, `env`, `.venv`, `virtualenv`), by the parent folder's
+name. Names are deduplicated; reserved names (`list`, `venv`, `venvrm`,
+`venvls`, `deactivate`, `activate`) are skipped in scans and refused by
+`venv`. New environments are created in `~/.virtualenvs` with
+`python3 -m venv`.
+
+**Files.** `venv-wizard.sh` in the NexuShell home. Sourcing it sets
+`VENV_HOME` (`~/.virtualenvs`) and `VENV_SEARCH_DIRS`, and creates
+`~/.virtualenvs` if it is not there.
+
+**Where its data lives.** The environments themselves, under the search
+folders above — the wizard keeps no state file of its own.
+
+**How it is proven.** The v0 loop shows the wizard riding in with the
+bash face: after sourcing, its `list` and `venvrm` functions are
+defined (T8b, T8c). The loops do not create or delete a real
+environment; that behavior is the wizard's own, exercised in daily use.
+
+---
+
+## The test loops
+
+Three loops, all in this repository, each run against a throwaway HOME.
+None of them claims the live-terminal feel; that is proven at install,
+on the machine.
+
+### `nexushell-v0-test-loop.sh` — the engine and the bash face
+
+25 checks (T1–T12): remember + suggest, folder-first ranking, no-match
+behavior, forget, the export → import round trip, the damaged-line rule,
+consecutive duplicates, the bash layer loading with the wizard riding
+in, the accept logic, the `nexus_on` / `nexus_off` lifecycle including
+both malformed-block refusals, a custom `NEXUSHELL_HOME`, and a relative
+export path.
+
+**Current result: 24 passed, 1 failed.** The failure is **T11a**, and it
+is a defect in the check, not in the code: with a custom
+`NEXUSHELL_HOME`, `nexus_on` writes the block as an `export
+NEXUSHELL_HOME=…` line followed by a source line that names
+`$NEXUSHELL_HOME/nexushell.bash` — so the literal path text T11a greps
+for is never written. The behavior T11 means to prove is proven by
+**T11b**, which passes: a fresh shell sourcing the written `.bashrc`
+resolves `NEXUSHELL_HOME` to the custom home.
+
+### `nexushell-fish-test-loop.sh` — fish-sync and the fish face
+
+22 checks (F1–F10) as described under the fish face above.
+**Current result: 22 passed, 0 failed, 0 not run** (with a real fish
+binary present; the fish-dependent checks report NOT RUN without one).
+
+### `nexushell-arbiter-test-loop.sh` — the Arbiter commands
+
+34 checks (A1–A10) as described under the Arbiter store above.
+**Current result: 34 passed, 0 failed, 0 not run.**
+
+---
+
+Generous software, with built-in privacy.
