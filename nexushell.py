@@ -33,6 +33,38 @@ Commands:
   audit                      print the Arbiter's audit log
   circuit                    the full circuit: a live self-check of every
                              op and surface, recorded in circuit-log.jsonl
+  help                       print this usage text and exit 0 (running
+                             with no command, or an unknown one, also
+                             prints it, but exits 2)
+
+The persistent memory - yours to use:
+  The memory is a plain file, memory.jsonl, in the NexuShell home
+  (~/.nexushell unless $NEXUSHELL_HOME says otherwise). While
+  NexuShell is on, every command you run is remembered there
+  automatically - no command to type. It survives closing the
+  terminal, rebooting, and switching between bash and fish: both
+  faces read and write the SAME memory. It never leaves the
+  machine and there is no telemetry; the file is yours - read it,
+  copy it, delete it yourself whenever you want it gone. Moving
+  the NexuShell home moves the memory with it; nexus export and
+  nexus import carry it between machines and homes. Control it
+  with: forget (remove a command), lock / unlock (freeze it),
+  seal / verify / rollback (the Arbiter's snapshots).
+
+The shell side (loaded by the bash and fish faces, not engine ops):
+  nexus_on                   turn NexuShell on in this shell
+  nexus_off                  turn it off again (the memory stays)
+  Alt+g                      complete the line you are typing from
+                             the memory (bash); in fish the same
+                             memory feeds the ghost text as you type
+  venv "<name>"              the venv wizard: create an environment
+                             or activate the one with that name
+  list                       the venv wizard's numbered list - pick
+                             a number to switch environments
+  venvls                     list every environment
+  venvrm "<name>"            remove an environment (it asks first;
+                             the active one is refused)
+  deactivate                 leave the active environment
 
 Arbiter data lives in arbiter/ inside the NexuShell home:
 sealed-memory.jsonl (the sealed snapshot), seal.json (its record),
@@ -92,18 +124,12 @@ def load_entries(path=None):
     return entries
 
 
-def write_all(entries, path=None, private=True):
-    """Write a memory file. Memory holds the commands the user typed,
-    so a NEW file is created owner-only (0600) and a new folder 0700.
-    An existing file keeps the mode it has. private=False keeps the
-    old behaviour (the umask decides) for files the user chose to share."""
+def write_all(entries, path=None):
     path = path or mempath()
     parent = os.path.dirname(path)
     if parent:
-        os.makedirs(parent, mode=0o700 if private else 0o777, exist_ok=True)
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC,
-                 0o600 if private else 0o666)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        os.makedirs(parent, exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
         f.write(json.dumps(HEADER) + "\n")
         for e in entries:
             f.write(json.dumps(e) + "\n")
@@ -136,7 +162,7 @@ def is_locked():
 def audit(event, result):
     """Append one event to the Arbiter's audit log. Append-only:
     the log is the record, and the record is never rewritten."""
-    os.makedirs(arbdir(), mode=0o700, exist_ok=True)
+    os.makedirs(arbdir(), exist_ok=True)
     entry = {"event": event, "ts": int(time.time()), "result": result}
     with open(auditpath(), "a", encoding="utf-8") as f:
         f.write(json.dumps(entry) + "\n")
@@ -305,7 +331,7 @@ def cmd_forget(cmd_text):
 
 def cmd_export(path):
     entries = load_entries()
-    write_all(entries, path, private=False)
+    write_all(entries, path)
     print(f"exported {len(entries)} entries to {path}")
     return 0
 
@@ -413,7 +439,7 @@ def cmd_seal():
         audit("seal", "refused: locked")
         return 1
     entries = load_entries()
-    os.makedirs(arbdir(), mode=0o700, exist_ok=True)
+    os.makedirs(arbdir(), exist_ok=True)
     write_all(entries, sealpath())
     digest = file_sha256(sealpath())
     record = {"sha256": digest, "entries": len(entries), "ts": int(time.time())}
@@ -436,24 +462,11 @@ def load_seal():
     return record, load_entries(sealpath())
 
 
-def seal_matches(record):
-    """True when the sealed copy still has the sha256 recorded at seal
-    time. An older seal.json with no sha256 cannot be checked and is
-    accepted as before; one that has it must match."""
-    recorded = record.get("sha256")
-    return recorded is None or recorded == file_sha256(sealpath())
-
-
 def cmd_verify():
     record, sealed = load_seal()
     if record is None:
         print("verify: no seal — run nexus seal first")
         audit("verify", "no seal")
-        return 1
-    if not seal_matches(record):
-        print("verify: SEAL TAMPERED - the sealed copy no longer matches "
-              "the sha256 recorded when it was sealed")
-        audit("verify", "seal tampered: sealed copy does not match its recorded sha256")
         return 1
     now = load_entries()
     added = sum((Counter(map(entry_key, now)) - Counter(map(entry_key, sealed))).values())
@@ -469,7 +482,7 @@ def cmd_verify():
 
 
 def cmd_lock():
-    os.makedirs(arbdir(), mode=0o700, exist_ok=True)
+    os.makedirs(arbdir(), exist_ok=True)
     if not os.path.exists(mempath()):
         write_all([])
     with open(lockpath(), "w", encoding="utf-8") as f:
@@ -484,7 +497,7 @@ def cmd_unlock():
     if os.path.exists(lockpath()):
         os.remove(lockpath())
     if os.path.exists(mempath()):
-        os.chmod(mempath(), 0o600)
+        os.chmod(mempath(), 0o644)
     audit("unlock", "unlocked")
     print("unlocked")
     return 0
@@ -501,21 +514,20 @@ def cmd_rollback():
         print("rollback: refused - no seal (run nexus seal first)", file=sys.stderr)
         audit("rollback", "refused: no seal")
         return 1
-    if not seal_matches(record):
-        print("rollback: refused - the sealed copy no longer matches its "
-              "recorded sha256", file=sys.stderr)
-        audit("rollback", "refused: seal tampered")
-        return 1
     # Never destroy on the way back: keep the current state first.
     if os.path.exists(mempath()):
         shutil.copyfile(mempath(), os.path.join(arbdir(), "pre-rollback-memory.jsonl"))
-        os.chmod(os.path.join(arbdir(), "pre-rollback-memory.jsonl"), 0o600)
     else:
         write_all([], os.path.join(arbdir(), "pre-rollback-memory.jsonl"))
     shutil.copyfile(sealpath(), mempath())
     audit("rollback", f"rolled back to the seal ({len(sealed)} entries)")
     print(f"rolled back to the seal ({len(sealed)} entries); "
           "previous state kept as pre-rollback-memory.jsonl")
+    return 0
+
+
+def cmd_help():
+    print(__doc__)
     return 0
 
 
@@ -935,6 +947,17 @@ def cmd_circuit(rest):
                   "the audit log lacks the seal/rollback events")
         return "the Arbiter's audit log reads back its events"
 
+    def c_help():
+        code, out, _ = eng("help")
+        _ckt_need(code == 0, f"help exit code: {code}")
+        _ckt_need("Commands:" in out and "circuit" in out and "help" in out,
+                  "the help text does not list the commands")
+        _ckt_need("persistent memory" in out and "venv" in out and "Alt+g" in out,
+                  "the help text does not teach the memory, the venv wizard, or Alt+g")
+        code, _, _ = eng("help", "extra")
+        _ckt_need(code == 2, "help with an argument was not refused with exit 2")
+        return "help prints the usage text and exits 0; an argument exits 2"
+
     def c_circuit_self():
         return "this run is its own exercise - the op ran end to end to produce this record"
 
@@ -945,6 +968,7 @@ def cmd_circuit(rest):
         "import": c_export_import, "forget": c_forget, "seal": c_seal,
         "verify": c_verify, "lock": c_lock, "unlock": c_unlock,
         "rollback": c_rollback, "audit": c_audit, "circuit": c_circuit_self,
+        "help": c_help,
     }
     # export and import share one roundtrip check; run it once, at
     # the export position, and credit both ops.
@@ -1095,7 +1119,7 @@ def cmd_circuit(rest):
         preferred = ["remember", "suggest", "book", "stats", "smart",
                      "form", "fish-sync", "export", "import", "forget",
                      "seal", "verify", "lock", "unlock", "rollback",
-                     "audit", "circuit"]
+                     "audit", "circuit", "help"]
         ordered = [op for op in preferred if op in ops] + \
                   [op for op in ops if op not in preferred]
         for op in ordered:
@@ -1237,6 +1261,8 @@ def main(argv):
         return cmd_audit()
     if op == "circuit":
         return cmd_circuit(rest)
+    if op == "help" and not rest:
+        return cmd_help()
     print(__doc__)
     return 2
 

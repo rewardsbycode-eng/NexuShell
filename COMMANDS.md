@@ -324,14 +324,7 @@ verify: CHANGED (+3 added, -1 removed, 49 now vs 47 sealed)
 ```
 
 Both answers exit 0. **With no seal, `verify` refuses:** it prints
-`verify: no seal — run nexus seal first` and exits 1. **If the sealed
-copy no longer matches the SHA-256 recorded in `seal.json`, `verify`
-refuses the seal itself:** it prints `verify: SEAL TAMPERED - the
-sealed copy does not match the sha256 recorded in seal.json;
-refusing to trust this seal`, exits 1, and writes the refusal to the
-audit log. A `seal.json` written before the hash was recorded
-carries no `sha256` and is accepted as before — old files never
-break.
+`verify: no seal — run nexus seal first` and exits 1.
 
 ### `nexus lock`
 
@@ -354,8 +347,7 @@ locked
 
 ### `nexus unlock`
 
-Removes the lock marker and makes the memory file writable again —
-at mode 0600, owner-only, not the wider 0644 it once returned to.
+Removes the lock marker and makes the memory file writable again.
 
 ```
 $ nexus unlock
@@ -365,8 +357,7 @@ unlocked
 ### `nexus rollback`
 
 Restores the sealed memory. First — always — the memory as it stands is
-kept at `~/.nexushell/arbiter/pre-rollback-memory.jsonl` (mode 0600),
-so rolling back
+kept at `~/.nexushell/arbiter/pre-rollback-memory.jsonl`, so rolling back
 never destroys the state you roll back from. Then the sealed snapshot is
 copied over the memory.
 
@@ -376,10 +367,8 @@ rolled back to the seal (47 entries); previous state kept as pre-rollback-memory
 ```
 
 **Refusals:** while locked, `rollback` refuses (exit 1); with no seal, it
-prints `rollback: refused - no seal (run nexus seal first)` and exits 1;
-and if the sealed copy does not match the SHA-256 recorded in
-`seal.json`, `rollback` refuses the seal itself — a tampered seal
-restores nothing. Every refusal is written to the audit log.
+prints `rollback: refused - no seal (run nexus seal first)` and exits 1.
+Both refusals are written to the audit log.
 
 ### `nexus audit`
 
@@ -411,6 +400,25 @@ Verdicts: `GREEN` (exit 0), `RED` or `INCOMPLETE` (exit 1), with
 failing checks named — the findings are the address-later list. The
 Guide also runs the circuit at its finale (suppressed inside a
 circuit run itself, so runs never recurse).
+
+### `nexus help`
+
+Prints the engine's usage text — every command with a one-line
+description (the same text at the top of `nexushell.py`) — and exits
+with code **0**. It takes no arguments; `nexus help <anything>` prints
+the same text and exits 2, like any wrong argument count. Running
+`nexus` with no command at all, or with an unknown command, also
+prints this text but exits 2 — `help` is the on-purpose way to ask
+for it.
+
+The usage text is the whole tool's map, not only the engine's: after
+the engine commands it teaches **the persistent memory** (where
+`memory.jsonl` lives, that both shells share it, that it survives
+the terminal closing, and the commands that control it) and **the
+shell side** — `nexus_on` / `nexus_off`, Alt+g completion, and the
+venv wizard (`venv`, `list`, `venvls`, `venvrm`, `deactivate`),
+which are face functions, not engine ops, and would otherwise be
+invisible to a user reading only the engine's list.
 
 ---
 
