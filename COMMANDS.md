@@ -32,7 +32,7 @@ bash NexuShell_Guide.sh
 
 It explains the whole process in plain words before touching
 anything, then works through seven steps: checks (Python 3, an
-existing NexuShell home, fish); NexuShell's own files — the five
+existing NexuShell home, fish); NexuShell's own files — the six
 program files copied into the NexuShell home, then the bash face's
 `nexus_on`; the fish face; a both-shells step that says which
 shell the guide was launched from, states each face's state, and
@@ -68,13 +68,13 @@ is created with the wizard's own `venv NexuShell`, and the guide
 finishes standing in it. The guide is re-runnable: later runs
 refresh the program files, skip what is done, and offer only what
 is missing — fish declined last time is asked about again.
-`install.sh` remains the quiet, non-interactive path: it copies the five files, activates the bash face, and then handles fish without questions — the fish face is switched on when fish is installed; when it is not, install.sh says so plainly and prints the one command that would install fish (it never installs anything itself).
+`install.sh` remains the quiet, non-interactive path: it copies the six files, activates the bash face, and then handles fish without questions — the fish face is switched on when fish is installed; when it is not, install.sh says so plainly and prints the one command that would install fish (it never installs anything itself).
 
 ---
 
 ## The engine commands
 
-### `nexus remember "<command>" "<folder>" ["<shell>"]`
+### `nexus remember "<command>" "<folder>" ["<shell>"] ["<exit>"]`
 
 Remembers one command, with the folder it was run in and the current time.
 This is the command the shell faces call for you after every command you
@@ -91,6 +91,14 @@ nexus remember "git status" "$PWD"
   that is not exactly `bash` or `fish` stores the entry untagged —
   no tag is ever invented — and callers that pass only two arguments
   keep working unchanged, storing untagged entries.
+- The optional fourth argument is the command's **exit code**. Both
+  faces capture it at the same moment they capture the command
+  (bash reads `$?` before anything else runs; fish reads `$status`
+  at the top of its postexec handler) and pass it for you. It is
+  recorded as the entry's `exit` field only when it parses as an
+  integer; anything else stores no field. `nexus dataset` reads it
+  back as each command's worked/failed counts. Entries written
+  before it existed carry no field and load untouched.
 - The command text is stripped of leading and trailing space. Empty text
   stores nothing and exits 0.
 - If the last entry in the memory is already this exact command in this
@@ -163,27 +171,37 @@ $ nexus forget "git stash list"
 forgot 2 entr(ies)
 ```
 
+**On the `main` memory book, `forget` refuses** (exit 1): `main` is
+blacklisted from changes — see *Memory books* below. Switch to a
+memory book of your own first.
+
 ### `nexus export "<path>"`
 
 Writes the whole memory — version header and all entries — to the path
-you give, and reports the count. Relative paths (no folder part) work.
+you give, and reports the count and the memory book it read. Relative
+paths (no folder part) work. Export is a read, so it works on `main`
+too.
 
 ```
 $ nexus export ~/nexushell-backup.jsonl
-exported 42 entries to /home/you/nexushell-backup.jsonl
+exported 42 entries to /home/you/nexushell-backup.jsonl (memory book "main")
 ```
 
 ### `nexus import "<path>"`
 
 Merges a memory file (for example, an export from another machine) into
-this memory. An entry is added only if its command, folder, and timestamp
+the active memory book. An entry is added only if its command, folder, and timestamp
 together are not already present. The merged memory is kept in time
 order.
 
 ```
 $ nexus import ~/nexushell-backup.jsonl
-imported 5 new entries (47 total)
+imported 5 new entries (47 total) into memory book "coders"
 ```
+
+**On the `main` memory book, `import` refuses** (exit 1) — importing
+would overwrite the baseline. Switch to a memory book of your own
+first.
 
 ### `nexus stats`
 
@@ -229,6 +247,379 @@ top folders:
 
 A shell with no entries prints its count and no top list; the
 untagged top list appears only when untagged entries exist.
+
+## Memory books — one memory per project
+
+The memory you have been reading about is a **memory book**. The
+original file, `~/.nexushell/memory.jsonl`, is the book named
+**`main`**, and you can keep a separate book per project in
+`~/.nexushell/books/<name>.jsonl`. Every memory command — `remember`,
+`suggest`, `forget`, `stats`, `smart`, `export`, `import`,
+`fish-sync`, and the Arbiter's `seal` / `verify` / `lock` / `unlock` /
+`rollback` / `audit` — works on the **active** book. The active book
+is named in `~/.nexushell/active-book`; with no such file it is
+`main`. A corrupt active-book file (unreadable, an invalid name, a
+book that does not exist) falls back to `main` with a printed notice
+— never a crash. Switching is always your own act: no folder, and
+nothing else, ever switches your book for you (the station offers a
+one-click switch; the terminal stays silent on `cd`).
+
+Book names are plain: letters, digits, dash, underscore, 1–41
+characters, starting with a letter or digit. `main` is reserved.
+
+**`main` is protected — blacklisted from changes.** It is
+NexuShell's own learning memory, the baseline its suggestions learn
+from, so the change operations refuse on it, plainly, with the
+reason printed (exit 1): `forget`, `tag`, `import`, and
+`memory-book delete`. The system still appends to it as you work —
+that recording *is* the learning — reads (`export`, `dataset`,
+`stats`, `knowledge`, …) work normally, and the Arbiter still
+guards it. **Every other book is fully yours:** add it, name it,
+save to it, export it, import into it, delete it.
+
+A memory book is **not** a project book: a folder's `.nexushell-book`
+(see `nexus book`) is that project's suggestion file. The two are
+always named in full, never bare "book".
+
+### `nexus memory-book list`
+
+Lists every memory book with its entry count and marks the active
+one.
+
+```
+$ nexus memory-book list
+  main: 128 entries
+  coders: 12 entries (active)
+```
+
+### `nexus memory-book new "<name>"`
+
+Creates an empty memory book. Refuses (exit 1) a name that is
+invalid, the reserved name `main`, or a book that already exists.
+
+### `nexus memory-book use "<name>"`
+
+Makes a book the active one and prints the switch with both books'
+counts. Refuses a book that does not exist. `use main` returns to
+the original memory.
+
+```
+$ nexus memory-book use coders
+active memory book: "main" (128 entries) -> "coders" (12 entries)
+```
+
+### `nexus memory-book delete "<name>"`
+
+Deletes one of your own books and prints what was deleted, with its
+entry count (its Arbiter data, if it ever sealed, is deleted with
+it). Refuses (exit 1): `main` — always; a book that does not exist;
+and the **active** book — switch to another book first, so a shell
+is never left pointing at a book that is gone.
+
+### Labels — the fixed table
+
+Every command carries a label, computed when read from a **fixed
+table** on the command's first token (its basename, so
+`/usr/bin/git` is git). First match in this order wins:
+
+| Label | First tokens |
+|---|---|
+| `git` | git |
+| `python` | python, python3 |
+| `packages` | pip, pip3, apt, apt-get, npm, yarn, pnpm, brew, dnf, pacman |
+| `network` | ssh, scp, sftp, curl, wget, rsync, tailscale, ping, dig, nslookup, nc |
+| `build-test` | pytest, make, cargo, go, gcc, g++, clang, node, mvn, gradle |
+| `data` | sqlite3, jq, awk, sed, grep, egrep, fgrep, sort, uniq, cut, wc |
+| `files` | ls, cd, mv, cp, rm, mkdir, rmdir, touch, cat, less, more, head, tail, find, file, stat, tree, pwd, pushd, popd |
+| `system` | systemctl, service, ps, kill, killall, pkill, top, htop, df, du, mount, umount, chmod, chown, sudo, uname, free, uptime, whoami, id, hostname |
+
+A token in no row is `other`, full stop — the table never guesses,
+exactly like `nexus form`'s. Auto-labels are never written into the
+file, so a future table improvement re-organizes old memories for
+free. Your own label outranks the table:
+
+### `nexus tag "<exact command>" "<label>"`
+
+Stores your label on **every** entry in the active book whose
+command text matches exactly, and says how many it tagged. The
+rewrite of the book file is atomic. A stored label beats the table
+everywhere labels are read (`knowledge`, `dataset`), and it
+**sticks within its book**: later remembers of the same command in
+that book carry the label too, so a tagged command reads under one
+label everywhere in the book. The label must
+be a plain name (the book-name rule: letters, digits, dash,
+underscore). **On `main`, `tag` refuses** (exit 1) — `main` is
+blacklisted from changes.
+
+```
+$ nexus tag "git status" "vcs"
+tagged 2 entr(ies) as "vcs" in memory book "coders"
+```
+
+### `nexus knowledge [--book "<name>"]`
+
+The distilled read of a memory book (the active one, or the one
+named by `--book`, which is read without switching). Sections per
+project folder — entry count, first and last used, top three labels
+and top three commands — then a **Known procedures** section:
+commands run **3 or more times** in a project, with their counts.
+Ordering is deterministic everywhere: count down, then name. The
+command is read-only.
+
+```
+$ nexus knowledge
+knowledge: memory book "coders" (12 entries)
+/home/you/coders
+  entries: 12
+  first used: 2026-11-28 09:14
+  last used: 2026-11-30 08:15
+  top labels:
+    6x  python
+    4x  build-test
+  top commands:
+    5x  pytest -q
+    3x  git status
+Known procedures (3+ runs in a project):
+  5x  pytest -q  (/home/you/coders)
+  3x  git status  (/home/you/coders)
+```
+
+### `nexus dataset "<folder-or-book>" "<path>"`
+
+Writes one project out as **training-ready JSONL**. The first
+argument names the scope: an existing memory book (all its
+entries), or an absolute folder path (that folder's entries in the
+active book). The file's first line is a meta object
+(`{"meta": true, "source": …, "entries": N, "note": …}` — the note
+states the limit: commands are raw material; intent pairing is the
+trainer's next step). Then one line per **distinct** command in
+scope:
+
+```
+{"cmd": "pytest -q", "project": "/home/you/coders", "label": "build-test", "shells": ["bash"], "count": 5, "ok": 4, "failed": 1}
+```
+
+`label` is the stored label when you tagged one, else the table's;
+`shells` is the sorted list of shells the command was learned in;
+`count` keeps the frequency — how often a thing runs *is* the
+signal; `ok` / `failed` count the entries whose recorded exit code
+was zero / nonzero (entries with no exit field count in neither).
+
+**The scrub is mandatory.** Before anything is written, secrets
+are replaced with `REDACTED` by a fixed pattern table: `Bearer`
+tokens; the values of `--password`, `--passwd`, `--token`,
+`--api-key`, `--secret` flags; `KEY=` / `SECRET=` / `PASSWORD=` /
+`PASSWD=` / `TOKEN=` assignments; and any standalone token of 32+
+word characters. The command prints how many of the written lines
+were scrubbed. If the scrubber itself fails, nothing is written
+(exit 1). The stored memory is **not** altered — scrubbing happens
+only on the way out. And a dataset is never overwritten: if the
+path already exists, the command refuses (exit 1).
+
+### `nexus distill "<folder>" "<path>"`
+
+Writes a folder's **known procedures** (the same 3+ threshold
+`knowledge` uses) out as a **project book candidate** at the path
+you choose. The folder is an absolute path; its entries are read
+from the **active** memory book. Procedures are ordered count
+down, then name. The file is written in the project book's own
+format — one command per line — with a `#` header (the lines the
+book reader ignores) marking it machine-distilled and naming the
+source memory book, the folder, and the date, so the shipped book
+machinery reads it unchanged:
+
+```
+$ nexus distill "/home/you/coders" "/home/you/coders-book.txt"
+distill: wrote 2 known procedure(s) from memory book "coders" to /home/you/coders-book.txt
+  5x  pytest -q
+  3x  git status
+distill: commands are written verbatim, exactly as remembered - no scrub is applied
+distill: this is a candidate - placing it as the project's .nexushell-book is your move
+```
+
+```
+# machine-distilled by nexus distill - a candidate, not hand-written
+# source: memory book "coders"
+# folder: /home/you/coders
+# distilled: 2026-11-30
+pytest -q
+git status
+```
+
+Unlike `dataset`, distill does **not** scrub: it writes your own
+commands to your own chosen path on your own machine, like a book
+export, and prints that notice. Refusals, all plain (exit 1): the
+folder has no entries in the active book; the folder has entries
+but no known procedures (the message states the threshold); the
+path already exists (a distilled book is never overwritten); the
+path's parent folder does not exist. Placing the candidate as a
+project's real `.nexushell-book` is your move — the engine writes
+only where you point it.
+
+### `nexus capture on "<name>"` / `nexus capture off` / `nexus capture status`
+
+**Training capture** — the one place output is recorded, and only
+at your will. `nexus capture on "<name>"` begins a named dataset:
+the engine records the state (`capture.json` in the NexuShell
+home), creates the empty dataset `datasets/<name>.jsonl`, and
+prints its limits (below). The **face** then runs your shell
+inside a recorded session (the `script` program) with the face
+loaded and a marker planted at every prompt; the prompt reads
+`NXCAP>` while capture is on. Every command in the session is
+saved **with its output and its exit code**. `nexus capture off`
+typed inside the session ends it; leaving the session with a
+plain `exit` ends it the same way. Either ending has the engine
+parse the raw session (kept at `capture/<name>.raw`) into the
+dataset, print the summary — entries, bytes, how many capped,
+how many flagged — and clear the state. `nexus capture status`
+says plainly whether capture is on, its dataset's name, when it
+started, and how many entries are captured so far.
+
+Each dataset entry is one JSON object:
+
+```
+{"cmd": "pytest -q", "cwd": "/home/you/coders", "ts": 1796058652, "seq": 1, "exit": 1, "output": "1 failed", "clean": true, "capped": false, "shell": "bash"}
+```
+
+`ts` is the session's start and `seq` the command's position in
+it — a typescript does not carry per-command wall times, and
+none is invented. `cwd` is the folder the command was typed in.
+
+**The limits, exactly as the feature prints them when capture
+begins:**
+
+```
+capture: ON - dataset "<name>" (<home>/datasets/<name>.jsonl)
+capture: outputs are being saved with each command - that is the point of capture, and its risk: secrets an output shows land in the dataset. Scrub before you share it (the dataset export scrubs; a captured dataset is raw).
+capture: output cap: 64 KB per entry (capture_cap_kb in config.json); longer outputs are cut and marked capped
+capture: full-screen programs (vim, top, htop, less) do not capture cleanly; they are flagged, never saved as screen garbage
+capture: the prompt reads NXCAP> while capture is on; stop with `nexus capture off` (or exit this shell)
+```
+
+(The cap line prints your configured `capture_cap_kb`.) A
+full-screen segment is stored with `"clean": false` and its
+output replaced by `[full-screen program - output not cleanly
+captured]`; a cut output is stored `"capped": true` and ends
+with a visible `[output capped at …]` line. A captured dataset
+is **raw** — unlike `nexus dataset`, no scrub is applied — so
+scrub before sharing anything captured. The plain memory is
+untouched by capture: commands inside a session are remembered
+exactly as usual, without outputs. Capture never turns itself
+on, and a dataset is never overwritten.
+
+Refusals, all plain (exit 1): `off` with no capture on; `on`
+while a capture is already on (the message names it); a name
+that is not a valid dataset name (the memory-book name rule);
+a name whose dataset — or raw session file — already exists.
+Starting a capture inside a capture session also refuses. If
+the `script` program is not on the machine, the face says so
+and capture is undone, nothing recorded.
+
+### `nexus config` / `nexus config get "<key>"` / `nexus config set "<key>" "<value>"`
+
+The settings live in **one plain file**, `config.json` in the
+NexuShell home, read by the terminal and the station alike — one
+file, both faces, no drift. It is hand-editable JSON and easy to
+back up. Every value is validated as it loads: an invalid or
+missing value **falls back to its default and the tool still
+starts** — a bad edit never breaks startup. Every write is
+**atomic** (a temp file, then a rename), so a crash never leaves a
+half-written config.
+
+```
+$ nexus config
+config: /home/you/.nexushell/config.json
+  capture_cap_kb: 64
+  station_port: 8765
+  station_password_hash: (not set)
+```
+
+The v1 keys: `capture_cap_kb` (the training capture's per-entry
+output cap, default **64**), `station_port` (default **8765**), and
+`station_password_hash` (the station's optional dashboard lock).
+`config set` writes `capture_cap_kb` and `station_port` only, and
+validates them as positive integers (a port: 1–65535); any other
+key is refused plainly (exit 1) — the password hash is set by the
+station's own command, not here. `config get "<key>"` prints one
+value; an unknown key is refused (exit 1).
+
+### `nexus station`
+
+Starts the **Configuration Station**: a local web page for the
+same engine the terminal drives — one engine, two faces. The
+server (`nexushell-station.py`, standard library only) binds
+**127.0.0.1 only**, on the `station_port` from config.json, and
+runs in the foreground; **Ctrl-C stops it**. It prints its
+address with a **one-time launch token** in it:
+
+```
+$ nexus station
+station: starting the Configuration Station (Ctrl-C in this terminal stops it)
+NexuShell Configuration Station: http://127.0.0.1:8765/?token=<one-time token>
+```
+
+Open that exact address: the first visit trades the token for an
+HttpOnly session cookie and lands on the clean address. Without
+the token or the cookie, every endpoint answers **403** with a
+plain explanation. The token lives only in the server process
+and dies when the station stops. Nothing external is contacted;
+there is no telemetry; the page fetches nothing from anywhere.
+
+Every button runs the **same engine operation** as its terminal
+command, and every result panel shows **(a) the exact command it
+ran and (b) its real output and exit code** — the station hides
+nothing behind its buttons. Sections: **Memory** (stats, the
+active memory book, one-click book switching, book creation, the
+knowledge view), **Training capture** (status, and finalize),
+**Datasets** (each dataset with its count, size, and path, plus
+scrub-export of a book or folder into the datasets folder),
+**Arbiter** (seal / verify / lock / unlock / rollback / audit —
+acting on the active book, as the page says), **Environments**,
+**Configuration** (the effective config; set `capture_cap_kb` /
+`station_port` through the engine, so validation is shared), and
+**Help** (the engine's full help text).
+
+**Environments — the honest split.** The station *manages*
+environments: it lists the directories under `~/.virtualenvs`,
+creates one (`python3 -m venv`, the venv wizard's own effect),
+and removes one — removal is destructive, so the page **asks
+twice**: you must type the environment's exact name into a
+confirm field before the removal is accepted. The station does
+**not** activate: activation changes a shell's own process, and
+a page cannot reach into an open shell. The page states this
+split itself, shows the exact wizard command `venv "<name>"`
+with a copy button, and offers **Open terminal** buttons — a new
+terminal the station launches (when it finds gnome-terminal,
+konsole, xfce4-terminal, or xterm), optionally with an
+environment already activated, which it may do because it
+starts that process. When no emulator is found, the page says
+so plainly as a result, not an error.
+
+**What the station cannot do** (stated on the page itself): it
+cannot **start** training capture — a recorded session needs
+your own shell, so capture starts in the terminal (the station
+shows its status and can finalize it); it cannot activate an
+environment in an already-open terminal; it cannot set or clear
+its own password (below); and the main memory book's
+protections are the engine's and apply here exactly as in the
+terminal. Three engine ops are refused through the station's
+run channel, plainly: `station` (no nesting a server),
+`station-password` (it needs a real terminal), and `circuit`
+(the terminal's own heavyweight self-check).
+
+### `nexus station-password` / `nexus station-password --clear`
+
+Sets the station's optional **password lock**. It asks twice via
+getpass (no echo in a real terminal); the two entries must match
+and be at least 8 characters, or it refuses and stores nothing.
+Only a **salted hash** is stored in config.json —
+`pbkdf2-sha256$<iterations>$<salt>$<hash>`, 260,000 iterations —
+never the password itself. With a hash set, the station's page
+opens on a lock screen and no action runs until the password is
+entered; a wrong password is refused with no hint about which
+part failed. `--clear` removes the lock. `nexus config set`
+refuses this key: the password is set here, in the terminal, or
+nowhere.
 
 ### `nexus form "<line>" fish|bash`
 
@@ -278,7 +669,8 @@ row, never by the mechanism inventing one.
 
 Merges the memory into a fish history file, so fish's own suggestions can
 offer what NexuShell remembers. The fish face runs this for you when it
-loads; you rarely type it yourself. It is **append-only**: entries already
+loads; you rarely type it yourself. It syncs the **active memory book**
+and its summary line says which book it synced. It is **append-only**: entries already
 in the file are never deleted, edited, or reordered, and a memory entry is
 added only if that command with that timestamp is not already there. New
 entries are appended oldest first. Commands are escaped the way fish
@@ -287,7 +679,7 @@ and its folders — are created if they do not exist.
 
 ```
 $ nexus fish-sync ~/.local/share/fish/fish_history
-fish-sync: added 3 entries (128 total)
+fish-sync: added 3 entries (128 total) from memory book "main"
 ```
 
 A second run right after adds 0.
@@ -298,7 +690,11 @@ Snapshots the memory under the Arbiter's seal: the snapshot is written to
 `~/.nexushell/arbiter/sealed-memory.jsonl`, and its record — the
 snapshot's SHA-256 hash, the entry count, and the time — to
 `~/.nexushell/arbiter/seal.json`. Sealing again replaces the old seal
-with the current state.
+with the current state. The Arbiter guards the **active memory
+book**: `arbiter/` is the `main` book's store, where it has always
+lived; a named book's store is `arbiter/<book>/`, so books never
+share a seal, a lock, or an audit log, and the seal record's book
+is the one that was active when it sealed.
 
 ```
 $ nexus seal

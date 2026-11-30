@@ -34,7 +34,7 @@ point with Ctrl+C - a half-finished setup leaves nothing broken.
      (NexuShell needs it), is NexuShell already installed, and is
      the fish shell installed?
 
-  2. NEXUSHELL'S OWN FILES. Five program files are copied into
+  2. NEXUSHELL'S OWN FILES. Six program files are copied into
      $DEST - NexuShell's home, inside your home folder. No
      administrator rights (no sudo) are needed or used for this.
      Then the bash face is switched on: a marked block is added
@@ -119,7 +119,7 @@ fi
 say ""
 say "Step 2 of 7 - NexuShell's own files"
 
-for f in nexushell.py nexushell.bash nexushell.fish venv-wizard.sh venv-wizard.fish; do
+for f in nexushell.py nexushell.bash nexushell.fish venv-wizard.sh venv-wizard.fish nexushell-station.py; do
     if [ ! -f "$SRC/$f" ]; then
         say "guide: $f is missing beside NexuShell_Guide.sh - stopping, nothing installed"
         exit 1
@@ -127,8 +127,8 @@ for f in nexushell.py nexushell.bash nexushell.fish venv-wizard.sh venv-wizard.f
 done
 
 mkdir -p "$DEST"
-cp "$SRC/nexushell.py" "$SRC/nexushell.bash" "$SRC/nexushell.fish" "$SRC/venv-wizard.sh" "$SRC/venv-wizard.fish" "$DEST/"
-say "  Copied the five program files into $DEST (memory file untouched)."
+cp "$SRC/nexushell.py" "$SRC/nexushell.bash" "$SRC/nexushell.fish" "$SRC/venv-wizard.sh" "$SRC/venv-wizard.fish" "$SRC/nexushell-station.py" "$DEST/"
+say "  Copied the six program files into $DEST (memory file untouched)."
 
 export NEXUSHELL_HOME="$DEST"
 . "$DEST/nexushell.bash"

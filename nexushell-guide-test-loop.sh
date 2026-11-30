@@ -80,6 +80,9 @@ if [ -n "$FISH" ]; then
     [ -f "$HA/.nexushell/venv-wizard.fish" ] \
         && ok "G1i the fifth program file (venv-wizard.fish) is copied in" \
         || bad "G1i the fifth program file (venv-wizard.fish) is copied in"
+    [ -f "$HA/.nexushell/nexushell-station.py" ] \
+        && ok "G1j the sixth program file (nexushell-station.py) is copied in" \
+        || bad "G1j the sixth program file (nexushell-station.py) is copied in"
     [ -f "$HA/.virtualenvs/NexuShell/bin/activate" ] \
         && ok "G5a starter environment NexuShell is created" \
         || bad "G5a starter environment NexuShell is created"

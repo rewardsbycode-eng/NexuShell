@@ -33,23 +33,34 @@ OUT=$(py suggest --one 'zzz' "$A"); RC=$?
 eq "T3a no match prints nothing" "$OUT" ""
 eq "T3b no match still exits 0" "$RC" "0"
 
-# T4 forget
+# T4 forget - inside a memory book of the user's own: forget
+# refuses on main (the blacklist ruling), so this fixture and the
+# T5/T6 fixtures below run with a user book active.
+py memory-book new v0book >/dev/null
+py memory-book use v0book >/dev/null
+py remember "git stash list" "$B" >/dev/null
+py remember "git stash show" "$B" >/dev/null
+py remember "git stash list" "$B" >/dev/null
 py forget "git stash list" >/dev/null
 py forget "git stash show" >/dev/null
 eq "T4 forgotten command no longer suggested" "$(py suggest --one 'git stash' "$B")" ""
 
-# T5 export -> fresh home -> import round trip
+# T5 export -> fresh home -> import round trip (import refuses on
+# main too, so the fresh home imports into its own book)
+py remember "git status" "$A" >/dev/null
 py export "$T/backup.jsonl" >/dev/null
 N1=$(py stats | head -1)
 export NEXUSHELL_HOME="$T/fresh/.nexushell"
+py memory-book new v0book >/dev/null
+py memory-book use v0book >/dev/null
 py import "$T/backup.jsonl" >/dev/null
 N2=$(py stats | head -1)
 eq "T5a import restores the entry count" "$N2" "$N1"
 eq "T5b suggestion works after import" "$(py suggest --one 'git st' "$A")" "git status"
 export NEXUSHELL_HOME="$T/.nexushell"
 
-# T6 a corrupt line never breaks the memory
-echo 'this is not json' >> "$NEXUSHELL_HOME/memory.jsonl"
+# T6 a corrupt line never breaks the memory (the active book's file)
+echo 'this is not json' >> "$NEXUSHELL_HOME/books/v0book.jsonl"
 eq "T6 corrupt line tolerated" "$(py suggest --one 'git st' "$A")" "git status"
 
 # T7 consecutive duplicate stored once (an intervening command first,

@@ -33,7 +33,7 @@ grep -q '^  when: [0-9]\+$' "$HIST" && ok "F1d when lines carry unix timestamps"
 
 # F2 idempotent: a second sync adds nothing
 OUT=$(py fish-sync "$HIST")
-eq "F2 second sync adds 0" "$OUT" "fish-sync: added 0 entries (3 total)"
+eq "F2 second sync adds 0" "$OUT" "fish-sync: added 0 entries (3 total) from memory book \"main\""
 
 # F3 pre-existing fish history survives untouched and in order
 HIST2="$T/xdg2/fish/fish_history"

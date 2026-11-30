@@ -132,8 +132,8 @@ OUT=$(cd "$SRC" && HOME="$H5" NEXUSHELL_HOME="$H5/.nexushell" bash install.sh)
 [ -f "$H5/.nexushell/nexushell.py" ] && [ -f "$H5/.nexushell/nexushell.bash" ] \
     && ok "P11a install lands the engine and the bash face" || bad "P11a install lands the engine and the bash face"
 [ -f "$H5/.nexushell/nexushell.fish" ] && [ -f "$H5/.nexushell/venv-wizard.sh" ] \
-    && [ -f "$H5/.nexushell/venv-wizard.fish" ] \
-    && ok "P11b install lands the fish face and both wizards" || bad "P11b install lands the fish face and both wizards"
+    && [ -f "$H5/.nexushell/venv-wizard.fish" ] && [ -f "$H5/.nexushell/nexushell-station.py" ] \
+    && ok "P11b install lands the fish face, both wizards and the station" || bad "P11b install lands the fish face, both wizards and the station"
 eq "P11c block added to .bashrc exactly once" \
    "$(grep -c '^# >>> nexushell >>>$' "$H5/.bashrc")" "1"
 case "$OUT" in *"A product of MathSphere Nexus"*) ok "P11d install prints the activation mark" ;; *) bad "P11d install prints the activation mark" ;; esac

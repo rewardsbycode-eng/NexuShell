@@ -113,8 +113,9 @@ the memory alone gives.
 NexuShell home.
 
 **Where its data lives.** With the project. The engine reads the book
-and never writes it; `export`, `import`, and `stats` do not touch
-books. Books belong to projects, not to the memory.
+and never writes a project's own book (`distill` writes book-format
+candidates only where the user points it); `export`, `import`, and
+`stats` do not touch books. Books belong to projects, not to the memory.
 
 **How it is proven.** The phases test loop: book commands suggested in
 their folder before ever being typed (`suggest` and `--one`), book
@@ -159,7 +160,7 @@ root beside this face. `NexuShell_Guide.sh` is the front door — the
 guided setup a new user runs first, and can re-run any time. It
 explains the whole process in plain words before touching anything,
 checks the machine (Python 3, an existing NexuShell home, fish),
-copies the five program files in and runs `nexus_on`, then handles
+copies the six program files in and runs `nexus_on`, then handles
 fish: the face is switched on if fish is present; if fish is absent,
 a plain yes/no ask, and then — only after a yes — a second ask that
 names the exact package-manager command and requires the literal
@@ -169,12 +170,12 @@ It then creates the starter environment with the wizard's
 environment list and a summary of what is on and what was skipped.
 A no anywhere skips that piece gracefully and prints the one line
 to do it later; re-runs refresh the program files and offer only
-what is missing. `install.sh` is the quiet path: it copies the five
+what is missing. `install.sh` is the quiet path: it copies the six
 program files (`nexushell.py`, `nexushell.bash`, `nexushell.fish`,
-`venv-wizard.sh`, `venv-wizard.fish`) into the NexuShell home,
-sources this face, and runs `nexus_on`; it refuses to run if any
-of the five files is missing beside it, and it never touches an
-existing `memory.jsonl`. It then handles the fish face the same
+`venv-wizard.sh`, `venv-wizard.fish`, `nexushell-station.py`) into
+the NexuShell home, sources this face, and runs `nexus_on`; it
+refuses to run if any of the six files is missing beside it, and
+it never touches an existing `memory.jsonl`. It then handles the fish face the same
 way, minus the questions: if fish is installed, the face is
 switched on through the fish face's own `nexus_on` (or reported
 already on); if fish is not installed, it says so plainly, states
@@ -410,8 +411,8 @@ nothing, and `stats` / `export` ignoring books.
 
 ### `nexushell-guide-test-loop.sh` — the guided setup
 
-38 checks (G1–G8): the fish-present path against a real fish (both
-faces switched on, the activation mark printed, all five program
+39 checks (G1–G8): the fish-present path against a real fish (both
+faces switched on, the activation mark printed, all six program
 files copied in, the starter
 environment created and listed in the finale, and the finale's
 activation card with the COMMANDS.md pointer), a re-run that
@@ -427,7 +428,7 @@ fish is what gets "installed", and face activation is attempted
 against the stub — and the ordering proof that the whole process
 is explained before the first question. No real sudo and no real
 package install ever runs in this loop.
-**Current result: 38 passed, 0 failed, 0 not run.**
+**Current result: 39 passed, 0 failed, 0 not run.**
 
 ### `nexushell-fish-wizard-test-loop.sh` — the fish wizard and the card
 
@@ -467,20 +468,6 @@ run proving the both-shells step — both faces' states stated, the
 travel teaching present, and the finale's per-shell learning
 counts taken from the smart readout.
 **Current result: 56 passed, 0 failed, 0 not run.**
-
-### `nexushell-hardening-test-loop.sh` — the seal and permissions hardening
-
-16 checks (H1–H9): a new memory file created at mode 0600 inside a
-folder at 0700; the sealed copy at 0600 and the Arbiter folder at
-0700; a locked memory staying 0444, and an unlocked memory returning
-to 0600, not 0644; an export file following the umask; a clean seal
-verifying MATCH; a tampered sealed copy reported as SEAL TAMPERED,
-exiting 1, and written to the audit log; a rollback from a tampered
-seal refused, with the memory untouched; a fresh seal verifying
-MATCH again; an old `seal.json` with no recorded SHA-256 still
-verifying — old files never break; and the pre-rollback copy kept
-at 0600.
-**Current result: 16 passed, 0 failed, 0 not run.**
 
 ---
 

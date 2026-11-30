@@ -1,19 +1,19 @@
 #!/bin/bash
 # NexuShell one-line install (Phase 6). Run from the repository root:
 #   ./install.sh
-# Copies the five program files into the NexuShell home, sources the
+# Copies the six program files into the NexuShell home, sources the
 # bash face, and activates it. Then it handles the fish face the way
 # the Guide does, minus the questions: if fish is installed, the fish
 # face is switched on too; if fish is not installed, it says so
 # plainly and prints the one command that would install fish - it
 # never installs anything itself, and never runs sudo. It refuses to
-# run if any of the five files is missing beside it, and it never
+# run if any of the six files is missing beside it, and it never
 # touches an existing memory.jsonl - the memory is yours and it is
 # not install material.
 SRC="$(cd "$(dirname "$0")" && pwd)"
 DEST="${NEXUSHELL_HOME:-$HOME/.nexushell}"
 
-for f in nexushell.py nexushell.bash nexushell.fish venv-wizard.sh venv-wizard.fish; do
+for f in nexushell.py nexushell.bash nexushell.fish venv-wizard.sh venv-wizard.fish nexushell-station.py; do
     if [ ! -f "$SRC/$f" ]; then
         echo "install: $f is missing beside install.sh - stopping, nothing installed"
         exit 1
@@ -21,7 +21,7 @@ for f in nexushell.py nexushell.bash nexushell.fish venv-wizard.sh venv-wizard.f
 done
 
 mkdir -p "$DEST"
-cp "$SRC/nexushell.py" "$SRC/nexushell.bash" "$SRC/nexushell.fish" "$SRC/venv-wizard.sh" "$SRC/venv-wizard.fish" "$DEST/"
+cp "$SRC/nexushell.py" "$SRC/nexushell.bash" "$SRC/nexushell.fish" "$SRC/venv-wizard.sh" "$SRC/venv-wizard.fish" "$SRC/nexushell-station.py" "$DEST/"
 
 export NEXUSHELL_HOME="$DEST"
 . "$DEST/nexushell.bash"

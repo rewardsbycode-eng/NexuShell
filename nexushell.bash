@@ -16,16 +16,80 @@ _NEXUS_PY="$NEXUSHELL_HOME/nexushell.py"
 # the engine ranks commands learned in bash first (after folder).
 export NEXUSHELL_SHELL="bash"
 
-nexus() { python3 "$_NEXUS_PY" "$@"; }
+nexus() {
+    if [ "$1" = "capture" ]; then
+        _nexus_capture "$@"
+        return $?
+    fi
+    python3 "$_NEXUS_PY" "$@"
+}
+
+# Training capture (spec Part 6): the toggle lives in this face.
+# `nexus capture on "<name>"` asks the engine to begin (state,
+# the empty dataset, the printed limits), then runs THIS shell
+# inside a recorded session (`script`) with the face loaded and
+# a marker planted at every prompt. Inside the session, the
+# prompt hook below prints the marker - carrying the just-
+# finished command's exit code and the folder - before each
+# prompt, and remembering goes on exactly as usual. `nexus
+# capture off` typed inside the session leaves the recorded
+# shell; either ending (off, or a plain exit) lands back here,
+# and the engine parses the raw session into the dataset.
+_nexus_capture_prompt() {
+    local _e=$?
+    printf '\n@@NXCAP@@ exit=%s cwd=%s @@\n' "$_e" "$PWD"
+    ( exit "$_e" )
+    _nexus_remember
+}
+
+_nexus_capture() {
+    local _sub="${2:-}"
+    if [ -n "${NEXUSHELL_CAPTURE_SESSION:-}" ]; then
+        case "$_sub" in
+            off)
+                echo "capture: ending the recorded session (dataset \"${NEXUSHELL_CAPTURE_SESSION}\")..."
+                exit 0
+                ;;
+            on)
+                echo "capture: refused - this shell is already a capture session (dataset \"${NEXUSHELL_CAPTURE_SESSION}\")" >&2
+                return 1
+                ;;
+        esac
+    fi
+    if [ "$_sub" = "on" ] && [ -n "${3:-}" ]; then
+        local _name="$3"
+        python3 "$_NEXUS_PY" capture on "$_name" || return $?
+        if ! command -v script >/dev/null 2>&1; then
+            echo "capture: the recorded session needs the 'script' program, which is not on this machine - capture is off again; nothing was recorded" >&2
+            python3 "$_NEXUS_PY" capture _abort >/dev/null 2>&1
+            return 1
+        fi
+        local _raw="$NEXUSHELL_HOME/capture/$_name.raw"
+        local _rc="$NEXUSHELL_HOME/capture/$_name.bashrc"
+        {
+            printf 'export NEXUSHELL_CAPTURE_SESSION=%q\n' "$_name"
+            printf 'export NEXUSHELL_HOME=%q\n' "$NEXUSHELL_HOME"
+            printf '[ -f %q ] && . %q\n' "$NEXUSHELL_HOME/nexushell.bash" "$NEXUSHELL_HOME/nexushell.bash"
+            echo "PS1='NXCAP> '"
+            echo 'PROMPT_COMMAND="_nexus_capture_prompt"'
+            printf 'echo %q\n' "capture: recorded session for dataset \"$_name\" - nexus capture off (or exit) ends it"
+        } > "$_rc"
+        script -q -c "bash --rcfile \"$_rc\" -i" "$_raw"
+        python3 "$_NEXUS_PY" capture _finalize
+        return $?
+    fi
+    python3 "$_NEXUS_PY" "$@"
+}
 
 _nexus_remember() {
+    local _exit=$?
     local _cmd
     _cmd=$(history 1 | sed -e 's/^ *[0-9]\{1,\} *//')
     case "$_cmd" in
         ""|nexus*|_nexus*) return 0 ;;
         venv|venv\ *|venvls|venvls\ *|venvrm|venvrm\ *|list|deactivate) return 0 ;;
     esac
-    python3 "$_NEXUS_PY" remember "$_cmd" "$PWD" "bash" >/dev/null 2>&1
+    python3 "$_NEXUS_PY" remember "$_cmd" "$PWD" "bash" "$_exit" >/dev/null 2>&1
 }
 
 case ";${PROMPT_COMMAND:-};" in

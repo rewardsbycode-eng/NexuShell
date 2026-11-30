@@ -29,6 +29,54 @@ set _NEXUS_PY "$NEXUSHELL_HOME/nexushell.py"
 set -gx NEXUSHELL_SHELL fish
 
 function nexus
+    if test "$argv[1]" = "capture"
+        _nexus_capture $argv
+        return $status
+    end
+    python3 "$_NEXUS_PY" $argv
+end
+
+# Training capture (spec Part 6): the toggle lives in this face,
+# exactly as in the bash face. `nexus capture on "<name>"` asks
+# the engine to begin, then runs THIS shell inside a recorded
+# session (`script`) with the face loaded; inside the session
+# the prompt is the capture prompt and the marker below -
+# carrying the just-finished command's exit code and the
+# folder - is printed before every prompt (see the env-gated
+# block further down). Remembering goes on as usual. `nexus
+# capture off` typed inside the session leaves the recorded
+# shell; either ending lands back here and the engine parses
+# the raw session into the dataset.
+function _nexus_capture
+    set -l sub "$argv[2]"
+    if set -q NEXUSHELL_CAPTURE_SESSION
+        switch "$sub"
+            case off
+                echo "capture: ending the recorded session (dataset \"$NEXUSHELL_CAPTURE_SESSION\")..."
+                exit 0
+            case on
+                echo "capture: refused - this shell is already a capture session (dataset \"$NEXUSHELL_CAPTURE_SESSION\")" >&2
+                return 1
+        end
+    end
+    if test "$sub" = "on"; and test -n "$argv[3]"
+        set -l name "$argv[3]"
+        python3 "$_NEXUS_PY" capture on "$name"; or return $status
+        if not command -q script
+            echo "capture: the recorded session needs the 'script' program, which is not on this machine - capture is off again; nothing was recorded" >&2
+            python3 "$_NEXUS_PY" capture _abort >/dev/null 2>&1
+            return 1
+        end
+        set -l raw "$NEXUSHELL_HOME/capture/$name.raw"
+        set -l rc "$NEXUSHELL_HOME/capture/$name.session.fish"
+        printf 'set -gx NEXUSHELL_CAPTURE_SESSION %s\nset -gx NEXUSHELL_HOME %s\nsource %s\n' \
+            (string escape -- "$name") (string escape -- "$NEXUSHELL_HOME") \
+            (string escape -- "$NEXUSHELL_HOME/nexushell.fish") >"$rc"
+        set -l init (string escape -- "source $rc")
+        script -q -c "fish -i -C $init" "$raw"
+        python3 "$_NEXUS_PY" capture _finalize
+        return $status
+    end
     python3 "$_NEXUS_PY" $argv
 end
 
@@ -59,6 +107,30 @@ if not functions -q _nexus_inner_fish_prompt
     end
 end
 
+# Inside a recorded capture session (the launching face set
+# NEXUSHELL_CAPTURE_SESSION before sourcing this face), the
+# prompt is the capture prompt the engine's parser expects, and
+# a marker carrying the last command's exit code and the folder
+# is printed before every prompt. This replaces the face's
+# prompt wrapper for the session only - the environment marker
+# takes the session off, which the capture banner already says.
+if set -q NEXUSHELL_CAPTURE_SESSION
+    function fish_prompt
+        printf 'NXCAP> '
+    end
+    function _nexus_capture_marker --on-event fish_prompt
+        printf '\n@@NXCAP@@ exit=%s cwd=%s @@\n' $status $PWD
+    end
+    # fish repaints the typed line as it is typed, so the raw
+    # session holds no clean copy of the command text; the
+    # postexec event hands it over exactly, planted in the
+    # session in fish's own string-escape form (one line,
+    # unambiguous) for the engine's parser to read back.
+    function _nexus_capture_cmd --on-event fish_postexec
+        printf '@@NXCMD@@ %s @@\n' (string escape -- "$argv[1]")
+    end
+end
+
 function _nexus_fish_history_path
     if set -q XDG_DATA_HOME
         echo "$XDG_DATA_HOME/fish/fish_history"
@@ -68,12 +140,13 @@ function _nexus_fish_history_path
 end
 
 function _nexus_remember --on-event fish_postexec
+    set -l _exit $status
     set -l _cmd $argv[1]
     switch "$_cmd"
         case '' 'nexus*' '_nexus*'
             return
     end
-    python3 "$_NEXUS_PY" remember "$_cmd" "$PWD" fish >/dev/null 2>&1
+    python3 "$_NEXUS_PY" remember "$_cmd" "$PWD" fish "$_exit" >/dev/null 2>&1
 end
 
 # One quiet sync on load: the memory flows into fish's history, so

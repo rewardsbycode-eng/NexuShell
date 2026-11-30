@@ -9,12 +9,17 @@ then one JSON object per remembered command:
 the command ran in ("bash" or "fish"); entries written before it
 existed carry no field and load as untagged - old files never
 break. The shell tag is the Smart Mechanism's learning: suggest
-ranks with it (below), and smart reads it back as data.
+ranks with it (below), and smart reads it back as data. An entry
+may also carry "exit" - the command's exit code, passed by the
+faces at the same moment as the command itself - and "label", a
+user-given tag set by the tag command; both are optional, and
+entries without them load untouched.
 
 Nothing leaves the machine. No telemetry. The file is the user's.
 
 Commands:
-  remember "<cmd>" "<cwd>" ["<shell>"]   append a command to the memory
+  remember "<cmd>" "<cwd>" ["<shell>"] ["<exit>"]
+                             append a command to the memory
   suggest [--one] [--shell "<shell>"] "<prefix>" "<cwd>"
                              best matches, best first
   forget "<cmd>"             remove every entry with this exact text
@@ -25,6 +30,38 @@ Commands:
   stats                      counts: entries, folders, top commands
   smart                      the learning, shown: per-shell counts and tops
   form "<line>" fish|bash    the line's fixed form in the other shell
+  memory-book list           every memory book, its count, the active one
+  memory-book new "<name>"   create an empty memory book of your own
+  memory-book use "<name>"   make a memory book the active one
+  memory-book delete "<name>"
+                             delete one of your own memory books
+  tag "<cmd>" "<label>"      store your label on a command's entries
+  knowledge [--book "<name>"]
+                             the memory, distilled: sections by folder,
+                             labels, top commands, known procedures
+  dataset "<folder-or-book>" "<path>"
+                             export one project as training-ready JSONL,
+                             secrets scrubbed, counts kept
+  distill "<folder>" "<path>"
+                             write the folder's known procedures as a
+                             .nexushell-book candidate at <path>
+  capture on "<name>"        begin training capture under a name you
+                             choose: a recorded session whose commands
+                             are saved WITH their output and exit code
+                             into datasets/<name>.jsonl
+  capture off                end capture and parse the session into
+                             the dataset
+  capture status             is capture on? its name, its count
+  config                     print the settings and where they live
+  config get "<key>"         print one setting
+  config set "<key>" "<value>"
+                             set capture_cap_kb or station_port
+  station                    start the Configuration Station: a local
+                             web page on 127.0.0.1, in the foreground
+                             (Ctrl-C stops it)
+  station-password           set the station's password lock (it asks
+                             twice; only a salted hash is stored);
+                             --clear removes it
   seal                       snapshot the memory under the Arbiter's seal
   verify                     compare the memory against the seal
   lock                       freeze the memory (remember refuses)
@@ -51,6 +88,88 @@ The persistent memory - yours to use:
   with: forget (remove a command), lock / unlock (freeze it),
   seal / verify / rollback (the Arbiter's snapshots).
 
+Memory books - one memory per project:
+  memory.jsonl is the memory book named "main": NexuShell's own
+  learning memory, the one its suggestions learn from. It is
+  protected - forget, tag, import, and delete refuse on it,
+  plainly - because it is the baseline every suggestion rests on;
+  the system still appends to it as you work (that recording IS
+  the learning), and the Arbiter still guards it. Every OTHER
+  memory book is fully yours: create one per project with
+  nexus memory-book new "<name>", switch with memory-book use,
+  and export, import, forget, tag, and delete it freely. Books
+  live in books/ inside the NexuShell home; the active one is
+  named in the active-book file, and every memory command -
+  remember, suggest, forget, stats, smart, export, import,
+  fish-sync, and the Arbiter's seal / verify / lock / rollback -
+  works on the active book. Switching is always your act: a
+  folder never switches your book for you. (A memory book is not
+  a project book: a folder's .nexushell-book is its suggestion
+  file, below, and the two are always named in full.)
+
+Labels and knowledge:
+  Every command carries a label from a FIXED table, computed
+  when read - git, python, packages, network, build-test, data,
+  files, system, and "other" for anything outside the table;
+  the table is published in COMMANDS.md and never guesses.
+  Your own label outranks it: nexus tag stores your label on a
+  command's entries. nexus knowledge shows the memory organized:
+  sections per project folder, top labels and top commands, and
+  the known procedures - commands run three or more times.
+  nexus dataset writes one project's commands as training-ready
+  JSONL, deduplicated with their counts, secrets scrubbed.
+  nexus distill writes one folder's known procedures to a path
+  you choose as a .nexushell-book candidate - in the project
+  book's own format, header-commented as machine-distilled,
+  commands verbatim (no scrub: it is your own file on your own
+  machine). Placing it as a project's real book is your move.
+
+Training capture:
+  Output recording exists ONLY in capture, and only at your
+  will. nexus capture on "<name>" starts a recorded session
+  (the prompt reads NXCAP> while it runs): every command is
+  saved with its output and its exit code into the dataset
+  datasets/<name>.jsonl, under the name you chose. nexus
+  capture off (or leaving the session) ends it and parses the
+  session into the dataset. The limits are printed when
+  capture begins: outputs are capped per entry at
+  capture_cap_kb (config.json, default 64 KB) and cuts are
+  marked; full-screen programs (vim, top, htop, less) do not
+  capture cleanly and are flagged, never saved as screen
+  garbage; and a captured dataset is RAW - secrets an output
+  showed are in it, so scrub before you share (the dataset
+  export above scrubs; capture does not). The plain memory is
+  untouched by capture: it records commands only, exactly as
+  before, inside a capture session too. Capture never turns
+  itself on, and a dataset is never overwritten.
+
+Settings:
+  nexus config reads and writes config.json in the NexuShell
+  home - one plain file, shared by the terminal and the station
+  alike. A bad or missing value falls back to its default and
+  never breaks startup; every write is atomic.
+
+The Configuration Station:
+  nexus station starts a small local web page - the station -
+  on 127.0.0.1 only, at the station_port from config.json
+  (default 8765), in the foreground; Ctrl-C stops it. It prints
+  its address with a one-time token in it: open that exact
+  address. The token lives only in the station's process and
+  dies when it stops; nothing external is contacted and there
+  is no telemetry. Every button runs the same engine operation
+  as its terminal command, and the page shows the command it
+  ran and its real output. The station manages environments
+  (create, list, remove) and shows the activation command -
+  the terminal activates, because activation changes a shell's
+  own process and no page can reach into an open shell; the
+  station can instead launch a NEW terminal already activated.
+  The station cannot start training capture (a recorded session
+  needs your shell) and cannot set its own password. nexus
+  station-password sets that optional lock: it asks twice, and
+  only a salted hash (pbkdf2-sha256) is stored in config.json -
+  never the password itself; --clear removes the lock. The
+  terminal needs no station and loses nothing without it.
+
 The shell side (loaded by the bash and fish faces, not engine ops):
   nexus_on                   turn NexuShell on in this shell
   nexus_off                  turn it off again (the memory stays)
@@ -70,20 +189,29 @@ Arbiter data lives in arbiter/ inside the NexuShell home:
 sealed-memory.jsonl (the sealed snapshot), seal.json (its record),
 LOCK (the lock marker), audit.jsonl (the append-only audit log),
 pre-rollback-memory.jsonl (the state kept before a rollback).
+That is the main book's Arbiter store, where it has always lived;
+a named memory book's Arbiter data lives in arbiter/<book>/, so
+books never share a seal, a lock, or an audit log.
 
 Project books (Phase 5): a project folder may carry a plain-text
 .nexushell-book - one command per line, blank lines and lines
 starting with # ignored. suggest reads it for that folder and the
 book command prints it. The book belongs to the project, not to
-the memory: the engine reads it and never writes it, and export,
-import, and stats do not touch books.
+the memory: the engine reads it and never writes a project's own
+book - distill writes book-format candidates only where you
+point it - and export, import, and stats do not touch books.
 """
+import base64
+import getpass
 import hashlib
+import hmac
 import json
 import os
 import re
 import shutil
+import subprocess
 import sys
+import tempfile
 import time
 from collections import Counter
 
@@ -99,8 +227,163 @@ def home():
     )
 
 
-def mempath():
+def atomic_write(path, text):
+    """Write text to path atomically: a temp file in the same
+    folder, then os.replace. A crash mid-write leaves the old
+    file whole, never a half-written one (AVS ruling, Q5)."""
+    parent = os.path.dirname(path)
+    if parent:
+        os.makedirs(parent, mode=0o700, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=parent or ".", prefix=".nx-atomic-")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
+
+
+# ---------------------------------------------------------------
+# config.json - the one settings file, in the NexuShell home,
+# shared by the terminal and (later) the station: one file, both
+# faces, no drift (AVS ruling, Q5). Plain JSON, hand-editable.
+# Every value is validated as it is loaded: an invalid or missing
+# value falls back to its default and the tool still starts - a
+# bad edit never breaks startup. Writes are atomic.
+# ---------------------------------------------------------------
+
+CONFIG_DEFAULTS = {
+    "capture_cap_kb": 64,
+    "station_port": 8765,
+    "station_password_hash": None,
+}
+SETTABLE_KEYS = ("capture_cap_kb", "station_port")
+
+
+def config_path():
+    return os.path.join(home(), "config.json")
+
+
+def _config_raw():
+    """The config file parsed as a dict, or {} when it is absent,
+    unreadable, or not a JSON object. Never raises."""
+    try:
+        with open(config_path(), "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _positive_int(value):
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def load_config():
+    """The effective settings: each known key validated against
+    the raw file, falling back to its default when the stored
+    value is missing or invalid."""
+    raw = _config_raw()
+    eff = {}
+    cap = raw.get("capture_cap_kb")
+    eff["capture_cap_kb"] = cap if _positive_int(cap) \
+        else CONFIG_DEFAULTS["capture_cap_kb"]
+    port = raw.get("station_port")
+    eff["station_port"] = port if _positive_int(port) and port <= 65535 \
+        else CONFIG_DEFAULTS["station_port"]
+    hashed = raw.get("station_password_hash")
+    eff["station_password_hash"] = hashed \
+        if isinstance(hashed, str) and hashed else None
+    return eff
+
+
+def save_config_key(key, value):
+    """Set one key in the raw config, preserving any other keys
+    the user keeps there, written atomically."""
+    raw = _config_raw()
+    raw[key] = value
+    atomic_write(config_path(), json.dumps(raw, indent=2) + "\n")
+
+
+# ---------------------------------------------------------------
+# Memory books - one memory per project (spec Part 1). The
+# existing memory.jsonl IS the book named "main"; named books
+# live in books/<name>.jsonl. The active book is named in the
+# active-book file; every memory path below resolves through
+# it, so remember / suggest / forget / stats / smart / export /
+# import / fish-sync and the Arbiter all work on the active
+# book without knowing books exist.
+# ---------------------------------------------------------------
+
+BOOK_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,40}$")
+MAIN_BOOK = "main"
+
+
+def booksdir():
+    return os.path.join(home(), "books")
+
+
+def main_mempath():
     return os.path.join(home(), "memory.jsonl")
+
+
+def book_path(name):
+    if name == MAIN_BOOK:
+        return main_mempath()
+    return os.path.join(booksdir(), name + ".jsonl")
+
+
+def active_book_path():
+    return os.path.join(home(), "active-book")
+
+
+_active_notice_shown = False
+
+
+def active_book(notice=True):
+    """The active memory book's name. Absent active-book file:
+    main, the standing default. A corrupt one - unreadable, an
+    invalid name, or a book that does not exist - falls back to
+    main with a printed notice (once per process, to stderr),
+    never a crash."""
+    global _active_notice_shown
+    path = active_book_path()
+    if not os.path.exists(path):
+        return MAIN_BOOK
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            name = f.read().strip()
+    except OSError:
+        name = ""
+    if BOOK_NAME_RE.match(name) and (name == MAIN_BOOK
+                                     or os.path.exists(book_path(name))):
+        return name
+    if notice and not _active_notice_shown:
+        _active_notice_shown = True
+        print(f"nexushell: the active-book file names {name!r}, which is "
+              "not a memory book - using \"main\"", file=sys.stderr)
+    return MAIN_BOOK
+
+
+def mempath():
+    return book_path(active_book())
+
+
+def list_books():
+    """Every memory book: "main" first, then the named books in
+    name order. A file in books/ whose stem is not a valid book
+    name is not a book and is not listed."""
+    names = [MAIN_BOOK]
+    folder = booksdir()
+    if os.path.isdir(folder):
+        for f in sorted(os.listdir(folder)):
+            if f.endswith(".jsonl") and BOOK_NAME_RE.match(f[:-len(".jsonl")]):
+                names.append(f[:-len(".jsonl")])
+    return names
 
 
 def load_entries(path=None):
@@ -124,19 +407,40 @@ def load_entries(path=None):
     return entries
 
 
-def write_all(entries, path=None):
+def write_all(entries, path=None, private=True):
+    """Write a memory file. Memory holds the commands the user typed,
+    so a NEW file is created owner-only (0600) and a new folder 0700.
+    An existing file keeps the mode it has. private=False keeps the
+    old behaviour (the umask decides) for files the user chose to share."""
     path = path or mempath()
     parent = os.path.dirname(path)
     if parent:
-        os.makedirs(parent, exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
+        os.makedirs(parent, mode=0o700 if private else 0o777, exist_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC,
+                 0o600 if private else 0o666)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(json.dumps(HEADER) + "\n")
         for e in entries:
             f.write(json.dumps(e) + "\n")
 
 
+def write_all_atomic(entries, path):
+    """write_all, atomically: the whole book is replaced in one
+    rename, so a crash never leaves a half-rewritten book."""
+    lines = [json.dumps(HEADER)] + [json.dumps(e) for e in entries]
+    atomic_write(path, "\n".join(lines) + "\n")
+
+
 def arbdir():
-    return os.path.join(home(), "arbiter")
+    """The ACTIVE book's Arbiter store. The main book's store is
+    arbiter/ itself - where it has always lived, so every existing
+    seal, lock, and audit log keeps its home and the faces' seal
+    detection is untouched. A named book's store is arbiter/<book>/,
+    so books never share a seal, a lock, or an audit log."""
+    book = active_book()
+    if book == MAIN_BOOK:
+        return os.path.join(home(), "arbiter")
+    return os.path.join(home(), "arbiter", book)
 
 
 def sealpath():
@@ -162,7 +466,7 @@ def is_locked():
 def audit(event, result):
     """Append one event to the Arbiter's audit log. Append-only:
     the log is the record, and the record is never rewritten."""
-    os.makedirs(arbdir(), exist_ok=True)
+    os.makedirs(arbdir(), mode=0o700, exist_ok=True)
     entry = {"event": event, "ts": int(time.time()), "result": result}
     with open(auditpath(), "a", encoding="utf-8") as f:
         f.write(json.dumps(entry) + "\n")
@@ -180,10 +484,12 @@ def entry_key(e):
     return (e["cmd"], e.get("cwd"), e.get("ts"))
 
 
-def cmd_remember(cmd_text, cwd, shell=None):
+def cmd_remember(cmd_text, cwd, shell=None, exit_code=None):
     """Append one entry. The shell tag is recorded only when it is
     exactly "bash" or "fish"; any other value (or none) stores the
-    entry untagged, so older callers keep working unchanged."""
+    entry untagged, so older callers keep working unchanged. The
+    exit code is recorded only when it parses as an integer; any
+    other value (or none) stores no "exit" field."""
     cmd_text = cmd_text.strip()
     if not cmd_text:
         return 0
@@ -193,6 +499,10 @@ def cmd_remember(cmd_text, cwd, shell=None):
         return 1
     if shell not in SHELLS:
         shell = None
+    try:
+        exit_code = int(exit_code) if exit_code is not None else None
+    except (TypeError, ValueError):
+        exit_code = None
     entries = load_entries()
     if entries and entries[-1].get("cmd") == cmd_text \
             and entries[-1].get("cwd") == cwd \
@@ -201,6 +511,16 @@ def cmd_remember(cmd_text, cwd, shell=None):
     entry = {"cmd": cmd_text, "cwd": cwd, "ts": int(time.time())}
     if shell is not None:
         entry["shell"] = shell
+    if exit_code is not None:
+        entry["exit"] = exit_code
+    # A stored label sticks within its book: if this command was
+    # tagged here before, the new entry carries the same label, so
+    # a tagged command reads under one label everywhere in the book.
+    for old in entries:
+        if old["cmd"] == cmd_text and isinstance(old.get("label"), str) \
+                and old["label"]:
+            entry["label"] = old["label"]
+            break
     entries.append(entry)
     write_all(entries)
     return 0
@@ -321,7 +641,16 @@ def cmd_suggest(args):
     return 0
 
 
+MAIN_PROTECTED = ('the "main" memory book is blacklisted from changes - '
+                  "it is NexuShell's own learning memory; switch to a "
+                  'memory book of your own first (nexus memory-book use '
+                  '"<name>")')
+
+
 def cmd_forget(cmd_text):
+    if active_book() == MAIN_BOOK:
+        print(f"forget: refused - {MAIN_PROTECTED}", file=sys.stderr)
+        return 1
     entries = load_entries()
     kept = [e for e in entries if e["cmd"] != cmd_text]
     write_all(kept)
@@ -331,12 +660,16 @@ def cmd_forget(cmd_text):
 
 def cmd_export(path):
     entries = load_entries()
-    write_all(entries, path)
-    print(f"exported {len(entries)} entries to {path}")
+    write_all(entries, path, private=False)
+    print(f"exported {len(entries)} entries to {path} "
+          f"(memory book \"{active_book()}\")")
     return 0
 
 
 def cmd_import(path):
+    if active_book() == MAIN_BOOK:
+        print(f"import: refused - {MAIN_PROTECTED}", file=sys.stderr)
+        return 1
     mine = load_entries()
     seen = {(e["cmd"], e.get("cwd"), e.get("ts")) for e in mine}
     added = 0
@@ -348,7 +681,8 @@ def cmd_import(path):
             added += 1
     mine.sort(key=lambda e: e.get("ts", 0))
     write_all(mine)
-    print(f"imported {added} new entries ({len(mine)} total)")
+    print(f"imported {added} new entries ({len(mine)} total) "
+          f"into memory book \"{active_book()}\"")
     return 0
 
 
@@ -428,7 +762,9 @@ def cmd_fish_sync(path):
             for e in fresh:
                 f.write("- cmd: %s\n" % fish_escape(e["cmd"]))
                 f.write("  when: %d\n" % e["ts"])
-    print(f"fish-sync: added {len(fresh)} entries ({len(existing) + len(fresh)} total)")
+    print(f"fish-sync: added {len(fresh)} entries "
+          f"({len(existing) + len(fresh)} total) "
+          f"from memory book \"{active_book()}\"")
     return 0
 
 
@@ -439,7 +775,7 @@ def cmd_seal():
         audit("seal", "refused: locked")
         return 1
     entries = load_entries()
-    os.makedirs(arbdir(), exist_ok=True)
+    os.makedirs(arbdir(), mode=0o700, exist_ok=True)
     write_all(entries, sealpath())
     digest = file_sha256(sealpath())
     record = {"sha256": digest, "entries": len(entries), "ts": int(time.time())}
@@ -462,11 +798,24 @@ def load_seal():
     return record, load_entries(sealpath())
 
 
+def seal_matches(record):
+    """True when the sealed copy still has the sha256 recorded at seal
+    time. An older seal.json with no sha256 cannot be checked and is
+    accepted as before; one that has it must match."""
+    recorded = record.get("sha256")
+    return recorded is None or recorded == file_sha256(sealpath())
+
+
 def cmd_verify():
     record, sealed = load_seal()
     if record is None:
         print("verify: no seal — run nexus seal first")
         audit("verify", "no seal")
+        return 1
+    if not seal_matches(record):
+        print("verify: SEAL TAMPERED - the sealed copy no longer matches "
+              "the sha256 recorded when it was sealed")
+        audit("verify", "seal tampered: sealed copy does not match its recorded sha256")
         return 1
     now = load_entries()
     added = sum((Counter(map(entry_key, now)) - Counter(map(entry_key, sealed))).values())
@@ -482,7 +831,7 @@ def cmd_verify():
 
 
 def cmd_lock():
-    os.makedirs(arbdir(), exist_ok=True)
+    os.makedirs(arbdir(), mode=0o700, exist_ok=True)
     if not os.path.exists(mempath()):
         write_all([])
     with open(lockpath(), "w", encoding="utf-8") as f:
@@ -497,7 +846,7 @@ def cmd_unlock():
     if os.path.exists(lockpath()):
         os.remove(lockpath())
     if os.path.exists(mempath()):
-        os.chmod(mempath(), 0o644)
+        os.chmod(mempath(), 0o600)
     audit("unlock", "unlocked")
     print("unlocked")
     return 0
@@ -514,9 +863,15 @@ def cmd_rollback():
         print("rollback: refused - no seal (run nexus seal first)", file=sys.stderr)
         audit("rollback", "refused: no seal")
         return 1
+    if not seal_matches(record):
+        print("rollback: refused - the sealed copy no longer matches its "
+              "recorded sha256", file=sys.stderr)
+        audit("rollback", "refused: seal tampered")
+        return 1
     # Never destroy on the way back: keep the current state first.
     if os.path.exists(mempath()):
         shutil.copyfile(mempath(), os.path.join(arbdir(), "pre-rollback-memory.jsonl"))
+        os.chmod(os.path.join(arbdir(), "pre-rollback-memory.jsonl"), 0o600)
     else:
         write_all([], os.path.join(arbdir(), "pre-rollback-memory.jsonl"))
     shutil.copyfile(sealpath(), mempath())
@@ -597,6 +952,1013 @@ def cmd_smart():
         for f, n in _top(folders):
             print(f"  {n}x  {f}")
     return 0
+
+
+# ---------------------------------------------------------------
+# config - the settings file's face (Q5). get prints one value;
+# set writes capture_cap_kb / station_port only, validated as
+# positive integers. The password hash is the station's to set
+# (Part 7) and is refused here, plainly.
+# ---------------------------------------------------------------
+
+def cmd_config(rest):
+    if not rest:
+        eff = load_config()
+        print(f"config: {config_path()}")
+        for key in ("capture_cap_kb", "station_port", "station_password_hash"):
+            value = eff[key]
+            print(f"  {key}: {'(not set)' if value is None else value}")
+        return 0
+    if rest[0] == "get" and len(rest) == 2:
+        key = rest[1]
+        if key not in CONFIG_DEFAULTS:
+            print(f"config: unknown key {key!r} - the keys are: "
+                  + ", ".join(CONFIG_DEFAULTS), file=sys.stderr)
+            return 1
+        value = load_config()[key]
+        print("(not set)" if value is None else value)
+        return 0
+    if rest[0] == "set" and len(rest) == 3:
+        key, raw = rest[1], rest[2]
+        if key == "station_password_hash":
+            print("config: refused - the station password hash is set "
+                  "by the station's own command, not here", file=sys.stderr)
+            return 1
+        if key not in SETTABLE_KEYS:
+            print(f"config: refused - {key!r} cannot be set here; "
+                  "the settable keys are: " + ", ".join(SETTABLE_KEYS),
+                  file=sys.stderr)
+            return 1
+        try:
+            value = int(raw)
+        except ValueError:
+            value = None
+        if value is None or value <= 0 or (key == "station_port" and value > 65535):
+            print(f"config: refused - {key} must be a positive integer"
+                  + (" (a port: 1-65535)" if key == "station_port" else ""),
+                  file=sys.stderr)
+            return 1
+        save_config_key(key, value)
+        print(f"config: {key} = {value} (in {config_path()})")
+        return 0
+    print(__doc__)
+    return 2
+
+
+# ---------------------------------------------------------------
+# station - the Configuration Station's face (spec Part 7).
+# `nexus station` runs nexushell-station.py in the foreground;
+# the station process owns the token and the page. The password
+# lock is set here, in the terminal, where getpass can ask
+# without echo: only a salted pbkdf2-sha256 hash is stored, in
+# config.json, through the same atomic write as every setting.
+# `nexus config set` refuses this key (above) on purpose.
+# ---------------------------------------------------------------
+
+STATION_PBKDF2_ITERS = 260000
+
+
+def hash_station_password(password):
+    salt = os.urandom(16)
+    derived = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"),
+                                  salt, STATION_PBKDF2_ITERS)
+    return "pbkdf2-sha256$%d$%s$%s" % (
+        STATION_PBKDF2_ITERS,
+        base64.b64encode(salt).decode("ascii"),
+        base64.b64encode(derived).decode("ascii"))
+
+
+def verify_station_password(stored, password):
+    """Constant-time verification of a password against a stored
+    pbkdf2-sha256 hash string. Any malformed stored value simply
+    does not match - never a crash, never a hint about which part
+    failed."""
+    try:
+        scheme, iters, salt_b64, hash_b64 = stored.split("$")
+        if scheme != "pbkdf2-sha256":
+            return False
+        salt = base64.b64decode(salt_b64)
+        expected = base64.b64decode(hash_b64)
+        derived = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"),
+                                      salt, int(iters))
+    except Exception:
+        return False
+    return hmac.compare_digest(derived, expected)
+
+
+def cmd_station(rest):
+    if rest:
+        print(__doc__)
+        return 2
+    here = os.path.dirname(os.path.abspath(__file__))
+    candidates = [os.path.join(here, "nexushell-station.py"),
+                  os.path.join(home(), "nexushell-station.py")]
+    station = next((p for p in candidates if os.path.isfile(p)), None)
+    if station is None:
+        print("station: refused - nexushell-station.py was not found "
+              "beside the engine or in the NexuShell home", file=sys.stderr)
+        return 1
+    env = dict(os.environ)
+    env["NEXUSHELL_HOME"] = home()
+    print("station: starting the Configuration Station "
+          "(Ctrl-C in this terminal stops it)")
+    try:
+        return subprocess.call([sys.executable, station], env=env)
+    except KeyboardInterrupt:
+        print("\nstation: stopped")
+        return 0
+
+
+def cmd_station_password(rest):
+    if rest == ["--clear"]:
+        if not load_config()["station_password_hash"]:
+            print("station-password: no station password is set - "
+                  "nothing to clear")
+            return 0
+        save_config_key("station_password_hash", None)
+        print("station-password: cleared - the station now opens "
+              "with its launch token alone")
+        return 0
+    if rest:
+        print(__doc__)
+        return 2
+    if sys.stdin.isatty():
+        first = getpass.getpass("New station password: ")
+        second = getpass.getpass("Again, to be sure: ")
+    else:
+        # No terminal to ask: read the two entries from stdin
+        # itself. getpass would open /dev/tty and ignore a pipe,
+        # which hangs any caller feeding answers programmatically
+        # (the circuit, the station loop) on a machine that HAS a
+        # terminal. Piped input gets piped behavior, deterministically.
+        print("New station password: ", end="", flush=True)
+        first = sys.stdin.readline().rstrip("\n")
+        print("Again, to be sure: ", end="", flush=True)
+        second = sys.stdin.readline().rstrip("\n")
+    if first != second:
+        print("station-password: refused - the two entries did not "
+              "match; nothing was stored", file=sys.stderr)
+        return 1
+    if len(first) < 8:
+        print("station-password: refused - a station password is at "
+              "least 8 characters; nothing was stored", file=sys.stderr)
+        return 1
+    save_config_key("station_password_hash", hash_station_password(first))
+    print("station-password: set - only a salted hash is stored in "
+          f"{config_path()}; the station will open locked")
+    return 0
+
+
+# ---------------------------------------------------------------
+# memory-book - the books' face (spec Part 1). list / new / use /
+# delete. main is reserved and blacklisted from deletion; the
+# active book cannot be deleted (switch first), so a shell is
+# never left pointing at a book that is gone.
+# ---------------------------------------------------------------
+
+def cmd_memory_book(rest):
+    sub = rest[0]
+    if sub == "list":
+        active = active_book()
+        for name in list_books():
+            n = len(load_entries(book_path(name)))
+            mark = " (active)" if name == active else ""
+            print(f"  {name}: {n} entries{mark}")
+        return 0
+    name = rest[1]
+    if sub == "new":
+        if not BOOK_NAME_RE.match(name):
+            print(f"memory-book: refused - {name!r} is not a valid book "
+                  "name (letters, digits, dash, underscore; 1-41 chars, "
+                  "starting with a letter or digit)", file=sys.stderr)
+            return 1
+        if name == MAIN_BOOK:
+            print('memory-book: refused - "main" is reserved; it is the '
+                  "original memory and already exists", file=sys.stderr)
+            return 1
+        if os.path.exists(book_path(name)):
+            print(f"memory-book: refused - the memory book \"{name}\" "
+                  "already exists", file=sys.stderr)
+            return 1
+        write_all([], book_path(name))
+        print(f"created memory book \"{name}\" (0 entries)")
+        return 0
+    if sub == "use":
+        if name not in list_books():
+            print(f"memory-book: refused - there is no memory book "
+                  f"\"{name}\" (nexus memory-book list shows them)",
+                  file=sys.stderr)
+            return 1
+        old = active_book()
+        old_n = len(load_entries(book_path(old)))
+        new_n = len(load_entries(book_path(name)))
+        if old == name:
+            print(f"memory book \"{name}\" is already active ({new_n} entries)")
+            return 0
+        atomic_write(active_book_path(), name + "\n")
+        print(f"active memory book: \"{old}\" ({old_n} entries) "
+              f"-> \"{name}\" ({new_n} entries)")
+        return 0
+    if sub == "delete":
+        if name == MAIN_BOOK:
+            print(f"memory-book: refused - {MAIN_PROTECTED}",
+                  file=sys.stderr)
+            return 1
+        if name not in list_books():
+            print(f"memory-book: refused - there is no memory book "
+                  f"\"{name}\"", file=sys.stderr)
+            return 1
+        if name == active_book():
+            print(f"memory-book: refused - \"{name}\" is the active "
+                  "memory book; switch to another book first "
+                  "(nexus memory-book use \"<name>\")", file=sys.stderr)
+            return 1
+        n = len(load_entries(book_path(name)))
+        os.remove(book_path(name))
+        extra = ""
+        store = os.path.join(home(), "arbiter", name)
+        if os.path.isdir(store):
+            shutil.rmtree(store)
+            extra = " and its Arbiter data"
+        print(f"deleted memory book \"{name}\" ({n} entries){extra}")
+        return 0
+    print(__doc__)
+    return 2
+
+
+# ---------------------------------------------------------------
+# Labels - a FIXED table (spec Part 2), matched on the command's
+# first token (its basename, so /usr/bin/git is git). First
+# match in this published order wins; a token in no row is
+# "other", full stop - the table never guesses, exactly like
+# form's. A label the user stored with `nexus tag` beats the
+# table everywhere labels are read.
+# ---------------------------------------------------------------
+
+LABEL_TABLE = [
+    ("git", {"git"}),
+    ("python", {"python", "python3"}),
+    ("packages", {"pip", "pip3", "apt", "apt-get", "npm", "yarn",
+                  "pnpm", "brew", "dnf", "pacman"}),
+    ("network", {"ssh", "scp", "sftp", "curl", "wget", "rsync",
+                 "tailscale", "ping", "dig", "nslookup", "nc"}),
+    ("build-test", {"pytest", "make", "cargo", "go", "gcc", "g++",
+                    "clang", "node", "mvn", "gradle"}),
+    ("data", {"sqlite3", "jq", "awk", "sed", "grep", "egrep",
+              "fgrep", "sort", "uniq", "cut", "wc"}),
+    ("files", {"ls", "cd", "mv", "cp", "rm", "mkdir", "rmdir",
+               "touch", "cat", "less", "more", "head", "tail",
+               "find", "file", "stat", "tree", "pwd", "pushd",
+               "popd"}),
+    ("system", {"systemctl", "service", "ps", "kill", "killall",
+                "pkill", "top", "htop", "df", "du", "mount",
+                "umount", "chmod", "chown", "sudo", "uname", "free",
+                "uptime", "whoami", "id", "hostname"}),
+]
+
+
+def label_for(cmd_text):
+    """The table's label for a command text: its first token,
+    matched against the fixed table in order, else "other"."""
+    parts = cmd_text.strip().split()
+    if not parts:
+        return "other"
+    token = parts[0].rsplit("/", 1)[-1]
+    for label, tokens in LABEL_TABLE:
+        if token in tokens:
+            return label
+    return "other"
+
+
+def entry_label(entry):
+    """An entry's label: the user's stored label when there is
+    one, else the table's, computed at read time - so improving
+    the table re-organizes old memories for free."""
+    stored = entry.get("label")
+    if isinstance(stored, str) and stored:
+        return stored
+    return label_for(entry["cmd"])
+
+
+def cmd_tag(cmd_text, label):
+    if not BOOK_NAME_RE.match(label):
+        print(f"tag: refused - {label!r} is not a valid label "
+              "(letters, digits, dash, underscore; 1-41 chars, "
+              "starting with a letter or digit)", file=sys.stderr)
+        return 1
+    if active_book() == MAIN_BOOK:
+        print(f"tag: refused - {MAIN_PROTECTED}", file=sys.stderr)
+        return 1
+    entries = load_entries()
+    n = 0
+    for e in entries:
+        if e["cmd"] == cmd_text:
+            e["label"] = label
+            n += 1
+    if n:
+        write_all_atomic(entries, mempath())
+    print(f"tagged {n} entr(ies) as \"{label}\" "
+          f"in memory book \"{active_book()}\"")
+    return 0
+
+
+# ---------------------------------------------------------------
+# knowledge - the distilled read (spec Part 3): sections per
+# project folder, top labels and top commands inside each, and
+# the known procedures - commands run 3+ times in a folder.
+# Ordering is deterministic everywhere: count down, then name.
+# Read-only; --book reads a non-active book without switching.
+# ---------------------------------------------------------------
+
+def _fmt_ts(ts):
+    if not ts:
+        return "unknown"
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime(ts))
+
+
+def cmd_knowledge(rest):
+    book = active_book()
+    if rest:
+        book = rest[1]
+        if book not in list_books():
+            print(f"knowledge: refused - there is no memory book "
+                  f"\"{book}\"", file=sys.stderr)
+            return 1
+    entries = load_entries(book_path(book))
+    print(f"knowledge: memory book \"{book}\" ({len(entries)} entries)")
+    by_folder = {}
+    for e in entries:
+        by_folder.setdefault(e.get("cwd") or "(no folder)", []).append(e)
+    folders = sorted(by_folder.items(),
+                     key=lambda kv: (-len(kv[1]), kv[0]))
+    procedures = []
+    for folder, fentries in folders:
+        counts = Counter(e["cmd"] for e in fentries)
+        labels = Counter(entry_label(e) for e in fentries)
+        stamps = [e.get("ts", 0) for e in fentries]
+        print(f"{folder}")
+        print(f"  entries: {len(fentries)}")
+        print(f"  first used: {_fmt_ts(min(stamps))}")
+        print(f"  last used: {_fmt_ts(max(stamps))}")
+        print("  top labels:")
+        for label, n in _top(labels, 3):
+            print(f"    {n}x  {label}")
+        print("  top commands:")
+        for c, n in _top(counts, 3):
+            print(f"    {n}x  {c}")
+        for c, n in counts.items():
+            if n >= 3:
+                procedures.append((folder, c, n))
+    print("Known procedures (3+ runs in a project):")
+    if not procedures:
+        print("  (none yet)")
+    for folder, c, n in sorted(procedures, key=lambda p: (-p[2], p[1], p[0])):
+        print(f"  {n}x  {c}  ({folder})")
+    return 0
+
+
+# ---------------------------------------------------------------
+# dataset - the training-ready export (spec Part 4). One line
+# per distinct command in scope, frequency kept (how often a
+# thing runs IS the signal), worked/failed counts from the exit
+# field, and a MANDATORY scrub: secrets are replaced with
+# REDACTED before anything is written, and the stored memory is
+# never altered. If the scrubber itself fails, nothing is
+# written - a refusal, not a partial file.
+# ---------------------------------------------------------------
+
+SCRUB_PATTERNS = [
+    # A scrubbed value stops before a quote character, so a quoted
+    # secret ('Authorization: Bearer abc') keeps its closing quote -
+    # the value is fully removed, the quoting around it is not eaten.
+    # An opening quote, when present, is kept and the value after it
+    # is what is replaced.
+    (re.compile(r"Bearer\s+([\"']?)[^\s\"']+"), r"Bearer \1REDACTED"),
+    (re.compile(r"(--password|--passwd|--token|--api-key|--secret)(=|\s+)([\"']?)[^\s\"']+"),
+     r"\1\2\3REDACTED"),
+    (re.compile(r"\b([A-Za-z0-9_]*(?:KEY|SECRET|PASSWORD|PASSWD|TOKEN))\s*=\s*([\"']?)[^\s\"']+"),
+     r"\1=\2REDACTED"),
+    (re.compile(r"\b[A-Za-z0-9_\-]{32,}\b"), "REDACTED"),
+]
+
+
+def scrub_text(text):
+    out = text
+    for rx, replacement in SCRUB_PATTERNS:
+        out = rx.sub(replacement, out)
+    return out
+
+
+def cmd_dataset(scope, out_path):
+    if scope in list_books():
+        entries = load_entries(book_path(scope))
+        source = f"memory book \"{scope}\""
+    elif os.path.isabs(scope):
+        entries = [e for e in load_entries() if e.get("cwd") == scope]
+        source = f"folder {scope} in memory book \"{active_book()}\""
+    else:
+        print(f"dataset: refused - {scope!r} is neither a memory book "
+              "nor an absolute folder path", file=sys.stderr)
+        return 1
+    if os.path.exists(out_path):
+        print(f"dataset: refused - {out_path} already exists; "
+              "a dataset is never overwritten", file=sys.stderr)
+        return 1
+    try:
+        groups = {}
+        for e in entries:
+            clean = scrub_text(e["cmd"])
+            key = (clean, e.get("cwd"))
+            g = groups.setdefault(key, {"cmd": clean, "project": e.get("cwd"),
+                                        "label": None, "shells": set(),
+                                        "count": 0, "ok": 0, "failed": 0,
+                                        "scrubbed": clean != e["cmd"]})
+            g["scrubbed"] = g["scrubbed"] or clean != e["cmd"]
+            stored = e.get("label")
+            if g["label"] is None and isinstance(stored, str) and stored:
+                g["label"] = stored
+            if e.get("shell") in SHELLS:
+                g["shells"].add(e["shell"])
+            g["count"] += 1
+            if e.get("exit") == 0:
+                g["ok"] += 1
+            elif isinstance(e.get("exit"), int):
+                g["failed"] += 1
+        rows = []
+        scrubbed_lines = 0
+        for g in groups.values():
+            if g["label"] is None:
+                g["label"] = label_for(g["cmd"])
+            if g["scrubbed"]:
+                scrubbed_lines += 1
+            rows.append({"cmd": g["cmd"], "project": g["project"],
+                         "label": g["label"], "shells": sorted(g["shells"]),
+                         "count": g["count"], "ok": g["ok"],
+                         "failed": g["failed"]})
+    except Exception as exc:  # the scrub must never fail open
+        print(f"dataset: refused - the scrub failed ({exc}); "
+              "nothing was written", file=sys.stderr)
+        return 1
+    rows.sort(key=lambda r: (-r["count"], r["cmd"], r["project"] or ""))
+    parent = os.path.dirname(out_path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    meta = {"meta": True, "source": source, "entries": len(rows),
+            "note": "commands are raw material; intent pairing is the "
+                    "trainer's next step"}
+    with open(out_path, "w", encoding="utf-8") as f:
+        f.write(json.dumps(meta) + "\n")
+        for r in rows:
+            f.write(json.dumps(r) + "\n")
+    print(f"dataset: wrote {len(rows)} entries to {out_path} "
+          f"({scrubbed_lines} scrubbed of secrets)")
+    return 0
+
+
+# ---------------------------------------------------------------
+# distill - a project book candidate from the memory (spec
+# Part 5). The folder's known procedures (the same 3+ threshold
+# knowledge uses) are written to the user's chosen path in the
+# project book's own format - one command per line, the lines
+# starting with # that load_book ignores carrying the provenance
+# - so the shipped book machinery reads the file unchanged.
+# Unlike dataset, distill does NOT scrub: it writes the user's
+# own commands to the user's own chosen path on their own
+# machine, like a book export, and says so. It never overwrites,
+# and placing the candidate as a project's real .nexushell-book
+# is the user's move, as books have always been project-owned.
+# ---------------------------------------------------------------
+
+def cmd_distill(folder, out_path):
+    book = active_book()
+    entries = [e for e in load_entries() if e.get("cwd") == folder] \
+        if os.path.isabs(folder) else []
+    if not entries:
+        print(f"distill: refused - no entries for folder {folder} "
+              f"in memory book \"{book}\"", file=sys.stderr)
+        return 1
+    counts = Counter(e["cmd"] for e in entries)
+    procedures = sorted(((c, n) for c, n in counts.items() if n >= 3),
+                        key=lambda p: (-p[1], p[0]))
+    if not procedures:
+        print(f"distill: refused - folder {folder} has {len(entries)} "
+              f"entr(ies) in memory book \"{book}\" but no known "
+              "procedures (a known procedure is a command run 3 or "
+              "more times)", file=sys.stderr)
+        return 1
+    if os.path.exists(out_path):
+        print(f"distill: refused - {out_path} already exists; "
+              "a distilled book is never overwritten", file=sys.stderr)
+        return 1
+    parent = os.path.dirname(os.path.abspath(out_path))
+    if not os.path.isdir(parent):
+        print(f"distill: refused - the folder {parent} does not exist",
+              file=sys.stderr)
+        return 1
+    lines = ["# machine-distilled by nexus distill - a candidate, "
+             "not hand-written",
+             f"# source: memory book \"{book}\"",
+             f"# folder: {folder}",
+             f"# distilled: {time.strftime('%Y-%m-%d', time.localtime())}"]
+    lines += [c for c, _ in procedures]
+    with open(out_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    print(f"distill: wrote {len(procedures)} known procedure(s) from "
+          f"memory book \"{book}\" to {out_path}")
+    for c, n in procedures:
+        print(f"  {n}x  {c}")
+    print("distill: commands are written verbatim, exactly as "
+          "remembered - no scrub is applied")
+    print("distill: this is a candidate - placing it as the project's "
+          ".nexushell-book is your move")
+    return 0
+
+
+# ---------------------------------------------------------------
+# capture - training capture (spec Part 6, AVS ruling Q4).
+# Output recording exists ONLY here, and only at the user's
+# will: `nexus capture on "<name>"` begins a named dataset,
+# `off` ends it, `status` says plainly which. The toggle lives
+# in the faces: on the user's `capture on`, the face calls the
+# engine's begin (state + empty dataset + the printed limits),
+# then runs the user's shell inside a recorded session (the
+# `script` program) with a marker planted at every prompt. The
+# marker line - @@NXCAP@@ exit=<n> cwd=<path> @@ - is printed by
+# the prompt hook BEFORE the prompt it precedes, so the marker
+# that CLOSES a command's segment carries that command's exit
+# code, and the marker that OPENS it carries the folder the
+# command was typed in. On `capture off` inside the session (or
+# a plain `exit`), the face leaves the recorded shell and calls
+# finalize, and the engine parses the raw typescript into the
+# dataset. The plain memory is untouched by all of this: inside
+# the session the faces remember commands exactly as usual.
+#
+# The parser is deterministic: strip ANSI/CR, split on markers.
+# A segment is kept only when a closing marker exists and its
+# first line is the capture prompt ("NXCAP> ") followed by a
+# non-empty command - the segment for the session-ending command
+# itself (`exit`, or the inner `capture off`) has no closing
+# marker and is dropped by that rule, never stored. Per-command
+# wall time is not recoverable from a typescript, so an entry
+# stores the session's start as "ts" and its position as "seq";
+# no time is invented. A segment whose raw form enters the
+# alternate screen (ESC[?1049h) - or, on the bash path, carries
+# heavy control redraws (30+ CSI sequences) - is a full-screen
+# program: it is stored flagged "clean": false with its output
+# replaced by a note, never as screen garbage. (The CSI count
+# is not used on the fish path: fish's ordinary repainting
+# would trip it on every command.) A fish segment's typed line
+# is repainted as it is typed, so its command text is read from
+# the postexec marker the fish face plants (@@NXCMD@@, in
+# fish's string-escape form) and its output from what follows
+# fish's bracketed-paste-off sequence; a segment matching
+# neither path's structure is skipped, never guessed at.
+# fish 4.x additionally resets its terminal modes as execution
+# begins - modifyOtherKeys (a ">"-prefixed CSI) and the keypad
+# sequences (ESC> / ESC=) - and redraws the command line after
+# the paste-off, so the stripping covers the full CSI parameter
+# range and those two-byte sequences, and a leading line equal
+# to the command text is dropped as that redrawn echo.
+# A segment the session's shell - or the @@NXCMD@@ marker -
+# identifies as fish is read the fish way first, because a
+# contiguous fish repaint (fish 4.x) can leave the prompt and
+# the command on one plain line for the bash reading to claim.
+# On the bash reading, blank lines at the head of a segment's
+# output region are trimmed, like the segment head and the
+# output tail already were: a typescript's line endings can
+# leave blank lines between the echoed command and its output
+# (CRLF, or a doubled CR from the pty's newline translation on
+# newer script/bash), and they are not part of the output.
+# Output longer than the configured
+# cap (config.json capture_cap_kb, default 64 KB) is cut to the
+# cap, marked "capped": true, and ends with a visible truncation
+# line. Datasets are never overwritten: begin refuses a name
+# whose dataset file already exists.
+# ---------------------------------------------------------------
+
+CAPTURE_PROMPT = "NXCAP> "
+CAPTURE_MARKER_RE = re.compile(r"^@@NXCAP@@ exit=(-?\d+) cwd=(.*?) @@\s*$",
+                               re.M)
+ANSI_RE = re.compile(r"\x1b\[[0-9:;<=>?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*"
+                     r"(?:\x07|\x1b\\)|\x1b[0-?@-Z\\-_]")
+TUI_CSI_FLOOR = 30
+TUI_NOTE = "[full-screen program - output not cleanly captured]"
+
+
+def datasetsdir():
+    return os.path.join(home(), "datasets")
+
+
+def dataset_path(name):
+    return os.path.join(datasetsdir(), name + ".jsonl")
+
+
+def capturedir():
+    return os.path.join(home(), "capture")
+
+
+def capture_raw_path(name):
+    return os.path.join(capturedir(), name + ".raw")
+
+
+def capture_state_path():
+    return os.path.join(home(), "capture.json")
+
+
+def load_capture_state():
+    """The live capture's state dict, or None when no capture is
+    on (or the state file is unreadable / not an object / lacks
+    a valid name - a corrupt state is no state, never a crash)."""
+    try:
+        with open(capture_state_path(), "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if isinstance(data, dict) and isinstance(data.get("name"), str) \
+            and BOOK_NAME_RE.match(data["name"]):
+        return data
+    return None
+
+
+def capture_limits_lines(name):
+    """The limits, exactly as the feature prints them at begin.
+    COMMANDS.md quotes these lines; keep the two in step."""
+    cap = load_config()["capture_cap_kb"]
+    return [
+        f'capture: ON - dataset "{name}" ({dataset_path(name)})',
+        "capture: outputs are being saved with each command - that "
+        "is the point of capture, and its risk: secrets an output "
+        "shows land in the dataset. Scrub before you share it "
+        "(the dataset export scrubs; a captured dataset is raw).",
+        f"capture: output cap: {cap} KB per entry (capture_cap_kb "
+        "in config.json); longer outputs are cut and marked capped",
+        "capture: full-screen programs (vim, top, htop, less) do "
+        "not capture cleanly; they are flagged, never saved as "
+        "screen garbage",
+        "capture: the prompt reads NXCAP> while capture is on; "
+        "stop with `nexus capture off` (or exit this shell)",
+    ]
+
+
+def capture_begin(name):
+    if not BOOK_NAME_RE.match(name):
+        print(f"capture: refused - {name!r} is not a valid dataset "
+              "name (letters, digits, dash, underscore; 1-41 chars, "
+              "starting with a letter or digit)", file=sys.stderr)
+        return 1
+    state = load_capture_state()
+    if state is not None:
+        print(f"capture: refused - capture is already on "
+              f"(dataset \"{state['name']}\"); end it first "
+              "(nexus capture off)", file=sys.stderr)
+        return 1
+    if os.path.exists(dataset_path(name)):
+        print(f"capture: refused - the dataset \"{name}\" already "
+              "exists; a dataset is never overwritten (choose "
+              "another name)", file=sys.stderr)
+        return 1
+    if os.path.exists(capture_raw_path(name)):
+        print(f"capture: refused - a raw session file for "
+              f"\"{name}\" already exists at {capture_raw_path(name)}; "
+              "choose another name", file=sys.stderr)
+        return 1
+    os.makedirs(datasetsdir(), mode=0o700, exist_ok=True)
+    os.makedirs(capturedir(), mode=0o700, exist_ok=True)
+    fd = os.open(dataset_path(name), os.O_WRONLY | os.O_CREAT | os.O_TRUNC,
+                 0o600)
+    os.close(fd)  # the empty dataset; finalize fills it
+    shell = os.environ.get("NEXUSHELL_SHELL")
+    state = {"name": name, "started": int(time.time()),
+             "raw": capture_raw_path(name),
+             "shell": shell if shell in SHELLS else None}
+    atomic_write(capture_state_path(), json.dumps(state, indent=2) + "\n")
+    for line in capture_limits_lines(name):
+        print(line)
+    return 0
+
+
+FISH_DECORATION_RE = re.compile(r"^\s*⏎[\s⏎]*$")
+
+
+def fish_unescape_cmd(text):
+    """Decode fish's `string escape` form (the face plants the
+    command text in it). fish picks between two styles: when a
+    string's only specials are spaces it wraps the whole string
+    in single quotes (inside them only \\' and \\\\ escape);
+    otherwise it backslash-escapes: \\n, \\t, \\r, \\\\, \\ ,
+    \\', \\", \\xHH, \\uXXXX. A backslash before anything else
+    keeps the character itself."""
+    if len(text) >= 2 and text.startswith("'") and text.endswith("'"):
+        inner = text[1:-1]
+        out = []
+        i = 0
+        while i < len(inner):
+            if inner[i] == "\\" and i + 1 < len(inner) \
+                    and inner[i + 1] in ("'", "\\"):
+                out.append(inner[i + 1])
+                i += 2
+            else:
+                out.append(inner[i])
+                i += 1
+        return "".join(out)
+    out = []
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        if ch != "\\" or i + 1 >= len(text):
+            out.append(ch)
+            i += 1
+            continue
+        nxt = text[i + 1]
+        if nxt == "n":
+            out.append("\n"); i += 2
+        elif nxt == "t":
+            out.append("\t"); i += 2
+        elif nxt == "r":
+            out.append("\r"); i += 2
+        elif nxt in ("\\", " ", "'", '"'):
+            out.append(nxt); i += 2
+        elif nxt == "x":
+            try:
+                out.append(chr(int(text[i + 2:i + 4], 16))); i += 4
+            except ValueError:
+                out.append(nxt); i += 2
+        elif nxt == "u":
+            try:
+                out.append(chr(int(text[i + 2:i + 6], 16))); i += 6
+            except ValueError:
+                out.append(nxt); i += 2
+        else:
+            out.append(nxt); i += 2
+    return "".join(out)
+
+
+def _fish_segment(body):
+    """A fish segment's (cmd, output), or None when the segment
+    does not carry the structure. fish repaints the typed line
+    as it is typed, so the command text comes from the postexec
+    marker the face plants (@@NXCMD@@, fish-escape form - read
+    from the ANSI-stripped text, last " @@" on its line, so a
+    command containing " @@" survives), and the output is what
+    follows the bracketed-paste-off sequence (ESC[?2004l - fish
+    emits it as execution begins) up to that marker, with
+    fish's prompt-decoration lines removed and a leading line
+    equal to the command text dropped (fish 4.x redraws the
+    command after the paste-off; that echo is not output)."""
+    start = body.find("\x1b[?2004l")
+    if start < 0:
+        return None
+    plain = ANSI_RE.sub("", body).replace("\r\n", "\n").replace("\r", "\n")
+    encoded = None
+    for line in plain.split("\n"):
+        if "@@NXCMD@@" in line:
+            seg = line.split("@@NXCMD@@ ", 1)[1]
+            encoded = seg.rsplit(" @@", 1)[0] if " @@" in seg else seg
+            break
+    if encoded is None:
+        return None
+    cmd_text = fish_unescape_cmd(encoded).strip()
+    if not cmd_text:
+        return None
+    region = ANSI_RE.sub("", body[start + len("\x1b[?2004l"):])
+    if "@@NXCMD@@" in region:
+        region = region[:region.find("@@NXCMD@@")]
+    lines = region.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    lines = [ln for ln in lines if not FISH_DECORATION_RE.match(ln)]
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    # fish 4.x re-echoes the command itself as execution begins:
+    # after the bracketed-paste-off sequence it resets the
+    # terminal modes (modifyOtherKeys off, keypad on) and redraws
+    # the command line before the real output starts. A leading
+    # line that is exactly the command text from the postexec
+    # marker is that echo, not output - drop it, and any blank
+    # lines it leaves at the head.
+    if lines and lines[0].strip() == cmd_text:
+        lines.pop(0)
+        while lines and not lines[0].strip():
+            lines.pop(0)
+    while lines and not lines[-1].strip():
+        lines.pop()
+    return cmd_text, "\n".join(lines)
+
+
+def parse_typescript(text, shell, started_ts, cap_bytes):
+    """Parse a recorded session's typescript into dataset
+    entries. Deterministic; see the section comment above for
+    the segment rules. Returns the entry list."""
+    markers = list(CAPTURE_MARKER_RE.finditer(text))
+    entries = []
+    for i in range(len(markers) - 1):
+        opening, closing = markers[i], markers[i + 1]
+        body = text[opening.end():closing.start()]
+        plain = ANSI_RE.sub("", body).replace("\r\n", "\n").replace("\r", "\n")
+        lines = plain.split("\n")
+        while lines and not lines[0].strip():
+            lines.pop(0)
+        cmd_text = None
+        output = None
+        via_fish = False
+        # A fish segment is identified by what planted it: the
+        # session's shell, when the state recorded it, or the
+        # fish face's postexec marker (@@NXCMD@@), which only a
+        # fish face plants. Such a segment is read the fish way
+        # FIRST: a fish repaint can leave the prompt and the
+        # command on one plain line (fish 4.x repaints
+        # contiguously), which the bash reading below would
+        # otherwise claim - and mangle. When the fish reading
+        # finds no fish structure, the bash reading still runs,
+        # exactly as before.
+        if shell == "fish" or "@@NXCMD@@" in body:
+            fished = _fish_segment(body)
+            if fished is not None:
+                cmd_text, output = fished
+                via_fish = True
+        if cmd_text is None and lines \
+                and lines[0].startswith(CAPTURE_PROMPT):
+            candidate = lines[0][len(CAPTURE_PROMPT):].strip()
+            if candidate:
+                cmd_text = candidate
+                out_lines = lines[1:]
+                # Blank lines at the head of the output region
+                # are not output: a typescript's line endings
+                # (CRLF, or a doubled CR where the pty's newline
+                # translation meets the shell's own CRLF, as on
+                # newer script/bash) can leave blank lines
+                # between the echoed command and what it
+                # printed. The segment head and the output tail
+                # are trimmed already; trim the output head the
+                # same way, so the stored output is the output.
+                while out_lines and not out_lines[0].strip():
+                    out_lines.pop(0)
+                while out_lines and not out_lines[-1].strip():
+                    out_lines.pop()
+                output = "\n".join(out_lines)
+        if cmd_text is None:
+            continue
+        # The TUI call: entering the alternate screen is the
+        # signal in both shells. The CSI-count heuristic applies
+        # only to the bash path - a fish segment's count is its
+        # ordinary repainting, not evidence of a full-screen app.
+        tui = "\x1b[?1049h" in body or (
+            not via_fish and body.count("\x1b[") >= TUI_CSI_FLOOR)
+        try:
+            exit_code = int(closing.group(1))
+        except ValueError:
+            exit_code = None
+        capped = False
+        if tui:
+            output = TUI_NOTE
+            clean = False
+        else:
+            clean = True
+            raw = output.encode("utf-8")
+            if len(raw) > cap_bytes:
+                output = raw[:cap_bytes].decode("utf-8", errors="replace")
+                output += (f"\n[output capped at {cap_bytes} bytes "
+                           "by capture_cap_kb]")
+                capped = True
+        entry = {"cmd": cmd_text, "cwd": opening.group(2),
+                 "ts": started_ts, "seq": len(entries) + 1,
+                 "exit": exit_code, "output": output,
+                 "clean": clean, "capped": capped}
+        if shell is not None:
+            entry["shell"] = shell
+        entries.append(entry)
+    return entries
+
+
+def write_dataset_entries(name, entries):
+    text = "".join(json.dumps(e) + "\n" for e in entries)
+    atomic_write(dataset_path(name), text)
+
+
+def capture_parse(raw_path, name, shell=None, started_ts=None):
+    """The parser as an operation: read a typescript, write the
+    dataset. Internal (the loop and the circuit drive the real
+    parser through here); refuses to overwrite a non-empty
+    dataset, like every dataset write."""
+    target = dataset_path(name)
+    if os.path.exists(target) and os.path.getsize(target) > 0:
+        print(f"capture: refused - the dataset \"{name}\" already "
+              "has entries; a dataset is never overwritten",
+              file=sys.stderr)
+        return 1
+    if not os.path.exists(raw_path):
+        print(f"capture: refused - no recorded session at {raw_path}",
+              file=sys.stderr)
+        return 1
+    with open(raw_path, "r", encoding="utf-8", errors="replace") as f:
+        text = f.read()
+    if started_ts is None:
+        started_ts = int(os.path.getmtime(raw_path))
+    cap = load_config()["capture_cap_kb"] * 1024
+    entries = parse_typescript(text, shell, started_ts, cap)
+    os.makedirs(datasetsdir(), mode=0o700, exist_ok=True)
+    write_dataset_entries(name, entries)
+    capped = sum(1 for e in entries if e["capped"])
+    flagged = sum(1 for e in entries if not e["clean"])
+    print(f"capture: parsed {len(entries)} entries into dataset "
+          f"\"{name}\" ({capped} capped, {flagged} flagged not-clean)")
+    return 0
+
+
+def capture_finalize(from_face=False):
+    state = load_capture_state()
+    if state is None:
+        if from_face:
+            print("capture: this session's capture was already "
+                  "finalized (its state is gone); nothing to do")
+            return 0
+        print("capture: refused - capture is not on", file=sys.stderr)
+        return 1
+    name = state["name"]
+    raw = state.get("raw") or capture_raw_path(name)
+    entries = []
+    note = ""
+    if os.path.exists(raw):
+        with open(raw, "r", encoding="utf-8", errors="replace") as f:
+            text = f.read()
+        cap = load_config()["capture_cap_kb"] * 1024
+        entries = parse_typescript(text, state.get("shell"),
+                                    state.get("started") or 0, cap)
+    else:
+        note = " (no recorded session was found - the dataset is empty)"
+    write_dataset_entries(name, entries)
+    try:
+        os.remove(capture_state_path())
+    except OSError:
+        pass
+    capped = sum(1 for e in entries if e["capped"])
+    flagged = sum(1 for e in entries if not e["clean"])
+    size = os.path.getsize(dataset_path(name))
+    print(f'capture: OFF - dataset "{name}": {len(entries)} entries, '
+          f"{size} bytes, {capped} capped, {flagged} flagged not-clean"
+          f"{note}")
+    if os.path.exists(raw):
+        print(f"capture: the raw session is kept at {raw}")
+    return 0
+
+
+def capture_abort():
+    """Undo a begin whose recorded session never started (the
+    face calls this when `script` is unavailable): the state is
+    cleared and the still-empty dataset is removed, so the name
+    is free again. A dataset with entries is never removed."""
+    state = load_capture_state()
+    if state is None:
+        print("capture: nothing to abort - capture is not on")
+        return 0
+    name = state["name"]
+    target = dataset_path(name)
+    if os.path.exists(target) and os.path.getsize(target) == 0:
+        os.remove(target)
+    try:
+        os.remove(capture_state_path())
+    except OSError:
+        pass
+    print(f'capture: aborted - dataset "{name}" was not recorded')
+    return 0
+
+
+def capture_status():
+    state = load_capture_state()
+    if state is None:
+        print("capture: off")
+        return 0
+    name = state["name"]
+    count = 0
+    raw = state.get("raw") or capture_raw_path(name)
+    if os.path.exists(raw):
+        with open(raw, "r", encoding="utf-8", errors="replace") as f:
+            text = f.read()
+        cap = load_config()["capture_cap_kb"] * 1024
+        count = len(parse_typescript(text, state.get("shell"),
+                                      state.get("started") or 0, cap))
+    print(f'capture: ON - dataset "{name}" since '
+          f'{_fmt_ts(state.get("started"))} '
+          f"({count} entries captured so far)")
+    return 0
+
+
+def cmd_capture(rest):
+    if rest == ["status"]:
+        return capture_status()
+    if len(rest) == 2 and rest[0] == "on":
+        return capture_begin(rest[1])
+    if rest == ["off"]:
+        return capture_finalize()
+    if len(rest) == 3 and rest[0] == "_parse":
+        return capture_parse(rest[1], rest[2],
+                             os.environ.get("NEXUSHELL_SHELL")
+                             if os.environ.get("NEXUSHELL_SHELL") in SHELLS
+                             else None)
+    if rest == ["_finalize"]:
+        return capture_finalize(from_face=True)
+    if rest == ["_abort"]:
+        return capture_abort()
+    print(__doc__)
+    return 2
 
 
 # ---------------------------------------------------------------
@@ -783,7 +2145,7 @@ def cmd_circuit(rest):
     # The installed layout, in the sandbox: the faces and the
     # wizard call the engine from the NexuShell home itself.
     for f in ("nexushell.py", "nexushell.bash", "nexushell.fish",
-              "venv-wizard.sh", "venv-wizard.fish"):
+              "venv-wizard.sh", "venv-wizard.fish", "nexushell-station.py"):
         shutil.copyfile(os.path.join(tree, f), os.path.join(nxhome, f))
 
     base_env = {k: v for k, v in os.environ.items()
@@ -895,23 +2257,43 @@ def cmd_circuit(rest):
         _ckt_need(code == 0 and "exported 2" in out, f"export: {out.strip()!r}")
         home2 = os.path.join(sb, "home2-nx")
         os.makedirs(home2, exist_ok=True)
+        code, _, err = eng("import", target, home_dir=home2)
+        _ckt_need(code == 1 and "main" in err,
+                  "import into a fresh home's main book was not refused")
+        code, _, err = eng("memory-book", "new", "ckt", home_dir=home2)
+        _ckt_need(code == 0, f"home2 book create: {err.strip()}")
+        code, _, err = eng("memory-book", "use", "ckt", home_dir=home2)
+        _ckt_need(code == 0, f"home2 book use: {err.strip()}")
         code, out, _ = eng("import", target, home_dir=home2)
         _ckt_need(code == 0 and "imported 2" in out, f"import: {out.strip()!r}")
         code, out, _ = eng("suggest", "--one", "echo NXCKT-F", work, home_dir=home2)
         _ckt_need(out.strip() == "echo NXCKT-FISH", "the imported memory does not suggest")
-        return "the whole memory exports and imports into a second home"
+        return "the memory exports; import refuses on main and lands in a book of the user's own"
 
     def c_forget():
+        code, _, err = eng("forget", "echo NXCKT-ONE")
+        _ckt_need(code == 1 and "main" in err,
+                  "forget on the main book was not refused")
+        code, _, err = eng("memory-book", "new", "cktbook")
+        _ckt_need(code == 0, f"book create: {err.strip()}")
+        code, _, err = eng("memory-book", "use", "cktbook")
+        _ckt_need(code == 0, f"book use: {err.strip()}")
+        eng("remember", "echo NXCKT-ONE", work, "bash")
+        eng("remember", "echo NXCKT-FISH", work, "fish")
         code, out, _ = eng("forget", "echo NXCKT-ONE")
         _ckt_need(code == 0 and "forgot 1" in out, f"forget: {out.strip()!r}")
         code, out, _ = eng("suggest", "--one", "echo NXCKT-O", work)
         _ckt_need(out.strip() == "", "the forgotten command still suggests")
-        return "forget removes exactly the named command"
+        code, _, err = eng("memory-book", "use", "main")
+        _ckt_need(code == 0, f"book use main: {err.strip()}")
+        code, _, err = eng("memory-book", "delete", "cktbook")
+        _ckt_need(code == 0, f"book delete: {err.strip()}")
+        return "forget refuses on main; in a user's book it removes exactly the named command"
 
     def c_seal():
         code, out, err = eng("seal")
-        _ckt_need(code == 0 and "sealed 1" in out, f"seal: {out.strip()!r} {err.strip()!r}")
-        return "the memory is sealed (1 entry at seal time)"
+        _ckt_need(code == 0 and "sealed 2" in out, f"seal: {out.strip()!r} {err.strip()!r}")
+        return "the memory is sealed (2 entries at seal time)"
 
     def c_verify():
         code, out, _ = eng("verify")
@@ -954,9 +2336,360 @@ def cmd_circuit(rest):
                   "the help text does not list the commands")
         _ckt_need("persistent memory" in out and "venv" in out and "Alt+g" in out,
                   "the help text does not teach the memory, the venv wizard, or Alt+g")
+        _ckt_need("memory-book" in out and "knowledge" in out
+                  and "dataset" in out and "config" in out
+                  and "capture" in out,
+                  "the help text does not list the memory-book ops")
         code, _, _ = eng("help", "extra")
         _ckt_need(code == 2, "help with an argument was not refused with exit 2")
         return "help prints the usage text and exits 0; an argument exits 2"
+
+    def c_config():
+        code, out, _ = eng("config")
+        _ckt_need(code == 0 and "capture_cap_kb: 64" in out
+                  and "station_port: 8765" in out and "config.json" in out,
+                  f"config defaults: {out.strip()[:120]!r}")
+        code, out, _ = eng("config", "set", "capture_cap_kb", "128")
+        _ckt_need(code == 0 and "128" in out, f"config set: {out.strip()!r}")
+        code, out, _ = eng("config", "get", "capture_cap_kb")
+        _ckt_need(out.strip() == "128", f"config get answered {out.strip()!r}")
+        code, _, _ = eng("config", "set", "station_password_hash", "x")
+        _ckt_need(code == 1, "the password hash was settable from config set")
+        code, _, _ = eng("config", "set", "capture_cap_kb", "abc")
+        _ckt_need(code == 1, "a non-integer capture_cap_kb was accepted")
+        with open(os.path.join(nxhome, "config.json"), "w", encoding="utf-8") as f:
+            f.write("this is not json")
+        code, out, _ = eng("config")
+        _ckt_need(code == 0 and "capture_cap_kb: 64" in out,
+                  "a corrupt config did not fall back to the defaults")
+        return "defaults print, set/get round-trips, refusals hold, a corrupt file falls back"
+
+    def c_memory_book():
+        code, _, err = eng("memory-book", "new", "alpha")
+        _ckt_need(code == 0, f"book new: {err.strip()}")
+        code, _, _ = eng("memory-book", "new", "alpha")
+        _ckt_need(code == 1, "an existing book was created twice")
+        code, _, _ = eng("memory-book", "new", "main")
+        _ckt_need(code == 1, "the reserved name main was accepted")
+        code, out, _ = eng("memory-book", "use", "alpha")
+        _ckt_need(code == 0 and "alpha" in out, f"book use: {out.strip()!r}")
+        code, _, err = eng("remember", "echo NXCKT-ALPHA", work, "bash")
+        _ckt_need(code == 0, f"remember into alpha: {err.strip()}")
+        code, out, _ = eng("stats")
+        _ckt_need("entries: 1" in out, f"alpha stats: {out.strip()[:60]!r}")
+        code, _, _ = eng("memory-book", "use", "main")
+        code, out, _ = eng("stats")
+        _ckt_need("entries: 2" in out,
+                  f"main changed while alpha was active: {out.strip()[:60]!r}")
+        code, out, _ = eng("memory-book", "list")
+        _ckt_need("alpha" in out and "main" in out, f"book list: {out.strip()!r}")
+        code, _, _ = eng("memory-book", "delete", "main")
+        _ckt_need(code == 1, "the main book was deleted")
+        code, out, _ = eng("memory-book", "delete", "alpha")
+        _ckt_need(code == 0 and "deleted" in out, f"book delete: {out.strip()!r}")
+        return "books create, switch, and isolate; main and duplicates are refused"
+
+    def c_tag():
+        code, _, err = eng("tag", "echo NXCKT-ONE", "vcs")
+        _ckt_need(code == 1 and "main" in err, "tag on the main book was not refused")
+        eng("memory-book", "new", "tagbook")
+        eng("memory-book", "use", "tagbook")
+        eng("remember", "git status", work, "bash")
+        eng("remember", "ls", work, "bash")
+        eng("remember", "git status", work, "bash")
+        code, out, _ = eng("tag", "git status", "vcs")
+        _ckt_need(code == 0 and "tagged 2" in out, f"tag: {out.strip()!r}")
+        eng("memory-book", "use", "main")
+        code, _, err = eng("memory-book", "delete", "tagbook")
+        _ckt_need(code == 0, f"tagbook cleanup: {err.strip()}")
+        return "tag refuses on main; in a user's book the stored label lands on every match"
+
+    def c_knowledge():
+        eng("memory-book", "new", "know")
+        eng("memory-book", "use", "know")
+        for cmd in ("git status", "ls -la", "git status", "make test", "git status"):
+            eng("remember", cmd, work, "bash")
+        code, out, _ = eng("knowledge")
+        _ckt_need(code == 0 and work in out and "Known procedures" in out
+                  and "3x  git status" in out,
+                  f"knowledge readout: {out.strip()[:160]!r}")
+        code, out, _ = eng("knowledge", "--book", "main")
+        _ckt_need(code == 0 and '"main"' in out,
+                  "knowledge --book did not read the non-active book")
+        return "sections, labels, and the 3+ known-procedures threshold read back"
+
+    def c_dataset():
+        eng("remember", "deploy --password hunter2 --token abc", work, "bash")
+        eng("remember", "API_KEY=supersecretvalue make", work, "bash")
+        target = os.path.join(sb, "dataset.jsonl")
+        code, out, _ = eng("dataset", "know", target)
+        _ckt_need(code == 0 and "scrubbed" in out, f"dataset: {out.strip()!r}")
+        with open(target, "r", encoding="utf-8") as f:
+            body = f.read()
+        _ckt_need("hunter2" not in body and "supersecretvalue" not in body,
+                  "a bait secret reached the dataset file")
+        _ckt_need("REDACTED" in body and '"meta": true' in body,
+                  "the dataset lacks its scrub or its meta header")
+        code, _, _ = eng("dataset", "know", target)
+        _ckt_need(code == 1, "an existing dataset path was overwritten")
+        eng("memory-book", "use", "main")
+        code, _, err = eng("memory-book", "delete", "know")
+        _ckt_need(code == 0, f"know cleanup: {err.strip()}")
+        return "the dataset dedupes, keeps counts, and no bait secret survives the scrub"
+
+    def c_distill():
+        eng("memory-book", "new", "distillbook")
+        eng("memory-book", "use", "distillbook")
+        for cmd in ("make test", "git status", "make test", "git status",
+                    "make test", "git status", "ls -la"):
+            eng("remember", cmd, work, "bash")
+        target = os.path.join(sb, "distilled.book")
+        code, out, err = eng("distill", work, target)
+        _ckt_need(code == 0 and "verbatim" in out,
+                  f"distill: {err.strip() or out.strip()[:120]!r}")
+        with open(target, "r", encoding="utf-8") as f:
+            body = f.read()
+        _ckt_need("# machine-distilled" in body and "make test" in body
+                  and "git status" in body and "ls -la" not in body,
+                  "the distilled file lacks its header or holds a "
+                  "command below the threshold")
+        code, _, _ = eng("distill", work, target)
+        _ckt_need(code == 1, "an existing distilled path was overwritten")
+        proj = os.path.join(sb, "distillproj")
+        os.makedirs(proj, exist_ok=True)
+        shutil.copyfile(target, os.path.join(proj, ".nexushell-book"))
+        eng("memory-book", "new", "readback")
+        eng("memory-book", "use", "readback")
+        code, out, _ = eng("book", proj)
+        _ckt_need(code == 0 and "make test" in out and "git status" in out
+                  and "machine-distilled" not in out,
+                  f"the book machinery misread the distilled file: "
+                  f"{out.strip()[:120]!r}")
+        code, out, _ = eng("suggest", "--one", "make", proj)
+        _ckt_need(out.strip() == "make test",
+                  f"the distilled procedure was not offered: {out.strip()!r}")
+        eng("memory-book", "use", "main")
+        eng("memory-book", "delete", "distillbook")
+        code, _, err = eng("memory-book", "delete", "readback")
+        _ckt_need(code == 0, f"readback cleanup: {err.strip()}")
+        return "known procedures distill to a book the shipped parser reads and offers; no overwrite"
+
+    def c_capture():
+        code, _, _ = eng("capture", "off")
+        _ckt_need(code == 1, "capture off with none on was not refused")
+        code, out, _ = eng("capture", "status")
+        _ckt_need(code == 0 and out.strip() == "capture: off",
+                  f"capture status answered {out.strip()!r}")
+        code, _, _ = eng("capture", "on", "bad name")
+        _ckt_need(code == 1, "a bad dataset name was accepted")
+        code, out, _ = eng("capture", "on", "cktcap")
+        _ckt_need(code == 0 and "capture: ON" in out
+                  and "output cap" in out and "full-screen" in out,
+                  f"capture on did not print its limits: {out.strip()[:120]!r}")
+        code, _, err = eng("capture", "on", "other")
+        _ckt_need(code == 1 and "already on" in err,
+                  "a second capture on was not refused")
+        code, out, _ = eng("capture", "status")
+        _ckt_need(code == 0 and "capture: ON" in out and "cktcap" in out,
+                  f"capture status while on: {out.strip()[:80]!r}")
+        code, out, _ = eng("capture", "off")
+        _ckt_need(code == 0 and "capture: OFF" in out
+                  and "no recorded session" in out,
+                  f"capture off: {out.strip()[:120]!r}")
+        code, _, _ = eng("capture", "on", "cktcap")
+        _ckt_need(code == 1, "an existing dataset name was begun again")
+        # The real parser, on a generated fixture typescript: two
+        # commands with outputs and exit codes, one bait segment
+        # that enters the alternate screen, one output over the
+        # cap. The markers close each segment - the last command
+        # (`exit`) has no closing marker and is dropped by rule.
+        cap_bytes = 64 * 1024
+        big = "x" * (cap_bytes + 5000)
+        fixture = (
+            "@@NXCAP@@ exit=0 cwd=" + work + " @@\n"
+            "NXCAP> echo NXCKT-CAP-ONE\n"
+            "cap-one-output\n"
+            "@@NXCAP@@ exit=0 cwd=" + work + " @@\n"
+            "NXCAP> false\n"
+            "@@NXCAP@@ exit=1 cwd=" + work + " @@\n"
+            "NXCAP> vim bait.txt\n"
+            "\x1b[?1049h\x1b[2Jbait-screen\x1b[?1049l\n"
+            "@@NXCAP@@ exit=0 cwd=" + work + " @@\n"
+            "NXCAP> big-output\n"
+            + big + "\n"
+            "@@NXCAP@@ exit=0 cwd=" + work + " @@\n"
+            "NXCAP> exit\n"
+        )
+        raw = os.path.join(sb, "fixture.typescript")
+        with open(raw, "w", encoding="utf-8") as f:
+            f.write(fixture)
+        code, out, err = eng("capture", "_parse", raw, "cktparsed")
+        _ckt_need(code == 0, f"capture _parse: {err.strip()}")
+        dpath = os.path.join(nxhome, "datasets", "cktparsed.jsonl")
+        with open(dpath, "r", encoding="utf-8") as f:
+            rows = [json.loads(line) for line in f if line.strip()]
+        _ckt_need(len(rows) == 4, f"the parser kept {len(rows)} entries, expected 4")
+        _ckt_need(rows[0]["cmd"] == "echo NXCKT-CAP-ONE"
+                  and rows[0]["output"] == "cap-one-output"
+                  and rows[0]["exit"] == 0 and rows[0]["clean"] is True
+                  and rows[0]["cwd"] == work and rows[0]["seq"] == 1,
+                  f"first entry off: {rows[0]!r}")
+        _ckt_need(rows[1]["cmd"] == "false" and rows[1]["exit"] == 1,
+                  "the failing command's exit code did not land")
+        _ckt_need(rows[2]["clean"] is False
+                  and "not cleanly captured" in rows[2]["output"],
+                  "the alternate-screen bait was not flagged")
+        _ckt_need(rows[3]["capped"] is True
+                  and "capped at" in rows[3]["output"]
+                  and len(rows[3]["output"].encode("utf-8"))
+                  <= cap_bytes + 128,
+                  "the over-cap output was not capped and marked")
+        return "state refusals hold; the parser lands outputs and exit codes, flags the TUI bait, caps the long output"
+
+    def c_station_password():
+        code, out, _ = eng("station-password", "--clear")
+        _ckt_need(code == 0 and "no station password" in out,
+                  f"clear with none set: {out.strip()!r}")
+        code, _, err = eng("station-password", stdin_text="short\nshort\n")
+        _ckt_need(code == 1 and "at least 8" in err,
+                  "a short station password was accepted")
+        code, _, err = eng("station-password",
+                           stdin_text="cktpass-1\ncktpass-2\n")
+        _ckt_need(code == 1 and "did not match" in err,
+                  "a mismatched station password was accepted")
+        code, out, _ = eng("station-password",
+                           stdin_text="ckt-pass-123\nckt-pass-123\n")
+        _ckt_need(code == 0 and "set" in out,
+                  f"station-password set: {out.strip()!r}")
+        with open(os.path.join(nxhome, "config.json"),
+                  "r", encoding="utf-8") as f:
+            raw = f.read()
+        stored = json.loads(raw).get("station_password_hash") or ""
+        _ckt_need(stored.startswith("pbkdf2-sha256$260000$")
+                  and "ckt-pass-123" not in raw,
+                  "config.json does not hold only a salted pbkdf2 hash")
+        code, out, _ = eng("station-password", "--clear")
+        _ckt_need(code == 0 and "cleared" in out,
+                  f"station-password clear: {out.strip()!r}")
+        code, out, _ = eng("config")
+        _ckt_need("station_password_hash: (not set)" in out,
+                  "the cleared password hash is still in config")
+        return "set asks twice and stores only a salted hash; short and mismatched refuse; clear removes it"
+
+    def _station_launch(port):
+        eng("config", "set", "station_port", str(port))
+        proc = subprocess.Popen(
+            [sys.executable, os.path.join(tree, "nexushell-station.py")],
+            env=base_env, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, text=True)
+        line = proc.stdout.readline() if proc.stdout else ""
+        m = re.search(r"token=([A-Za-z0-9_-]+)", line or "")
+        _ckt_need(m, f"the station printed no launch token: {line!r}")
+        return proc, m.group(1)
+
+    def _station_http(port, method, path, body=None, headers=None):
+        import http.client
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        try:
+            conn.request(method, path, body=body, headers=headers or {})
+            resp = conn.getresponse()
+            text = resp.read().decode("utf-8", "replace")
+            return resp.status, dict(resp.getheaders()), text
+        finally:
+            conn.close()
+
+    def _free_port():
+        import socket
+        s = socket.socket()
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+        s.close()
+        return port
+
+    def c_station():
+        port = _free_port()
+        proc, token = _station_launch(port)
+        try:
+            status, _, _ = _station_http(port, "GET", "/")
+            _ckt_need(status == 403,
+                      f"the station answered without a token: {status}")
+            status, headers, _ = _station_http(port, "GET",
+                                               f"/?token={token}")
+            cookie = (headers.get("Set-Cookie") or "").split(";")[0]
+            _ckt_need(status == 303 and cookie.startswith("nxstation="),
+                      f"the token visit: {status}, cookie {cookie!r}")
+            auth = {"Cookie": cookie}
+            status, _, body = _station_http(port, "GET", "/", headers=auth)
+            _ckt_need(status == 200 and "Configuration Station" in body,
+                      "the station page did not render")
+            status, _, body = _station_http(
+                port, "POST", "/run",
+                body=json.dumps({"args": ["stats"]}),
+                headers={**auth, "Content-Type": "application/json"})
+            result = json.loads(body)
+            _ckt_need(status == 200 and result.get("exit") == 0
+                      and "entries" in result.get("stdout", ""),
+                      f"/run stats: {status} {body[:120]!r}")
+            for refused in ("circuit", "_parse", "station"):
+                status, _, _ = _station_http(
+                    port, "POST", "/run",
+                    body=json.dumps({"args": [refused]}),
+                    headers={**auth, "Content-Type": "application/json"})
+                _ckt_need(status == 403,
+                          f"/run accepted the refused op {refused}")
+        finally:
+            proc.terminate()
+            proc.wait(timeout=5)
+        # The password lock, with a hash written straight into
+        # config (the fixture for the op's own check above is the
+        # terminal path; here the station must honor a stored one).
+        salt = os.urandom(16)
+        derived = hashlib.pbkdf2_hmac("sha256", b"ckt-pass-123",
+                                      salt, STATION_PBKDF2_ITERS)
+        stored = "pbkdf2-sha256$%d$%s$%s" % (
+            STATION_PBKDF2_ITERS,
+            base64.b64encode(salt).decode("ascii"),
+            base64.b64encode(derived).decode("ascii"))
+        cfgpath = os.path.join(nxhome, "config.json")
+        with open(cfgpath, "r", encoding="utf-8") as f:
+            cfg = json.load(f)
+        cfg["station_password_hash"] = stored
+        with open(cfgpath, "w", encoding="utf-8") as f:
+            json.dump(cfg, f)
+        proc, token = _station_launch(port)
+        try:
+            status, headers, _ = _station_http(port, "GET",
+                                               f"/?token={token}")
+            cookie = (headers.get("Set-Cookie") or "").split(";")[0]
+            auth = {"Cookie": cookie}
+            status, _, body = _station_http(
+                port, "POST", "/run",
+                body=json.dumps({"args": ["stats"]}),
+                headers={**auth, "Content-Type": "application/json"})
+            _ckt_need(status == 403,
+                      "the locked station ran a command before unlock")
+            status, _, _ = _station_http(
+                port, "POST", "/unlock", body="password=wrong-wrong",
+                headers={**auth,
+                         "Content-Type": "application/x-www-form-urlencoded"})
+            _ckt_need(status == 403, "a wrong station password unlocked it")
+            status, _, _ = _station_http(
+                port, "POST", "/unlock", body="password=ckt-pass-123",
+                headers={**auth,
+                         "Content-Type": "application/x-www-form-urlencoded"})
+            _ckt_need(status == 303, f"the right password: {status}")
+            status, _, body = _station_http(
+                port, "POST", "/run",
+                body=json.dumps({"args": ["stats"]}),
+                headers={**auth, "Content-Type": "application/json"})
+            _ckt_need(status == 200
+                      and json.loads(body).get("exit") == 0,
+                      "the unlocked station still refuses to run")
+        finally:
+            proc.terminate()
+            proc.wait(timeout=5)
+        eng("station-password", "--clear")
+        return "token gates every endpoint; /run runs public ops and refuses the terminal-only ones; the password lock holds until the right password"
 
     def c_circuit_self():
         return "this run is its own exercise - the op ran end to end to produce this record"
@@ -968,7 +2701,10 @@ def cmd_circuit(rest):
         "import": c_export_import, "forget": c_forget, "seal": c_seal,
         "verify": c_verify, "lock": c_lock, "unlock": c_unlock,
         "rollback": c_rollback, "audit": c_audit, "circuit": c_circuit_self,
-        "help": c_help,
+        "help": c_help, "config": c_config, "memory-book": c_memory_book,
+        "tag": c_tag, "knowledge": c_knowledge, "dataset": c_dataset,
+        "distill": c_distill, "capture": c_capture,
+        "station": c_station, "station-password": c_station_password,
     }
     # export and import share one roundtrip check; run it once, at
     # the export position, and credit both ops.
@@ -1081,17 +2817,34 @@ def cmd_circuit(rest):
                                   cwd=tree)
         _ckt_need(code == 0, f"install exit {code}: {err.strip()[:160]!r}")
         for f in ("nexushell.py", "nexushell.bash", "nexushell.fish",
-                  "venv-wizard.sh", "venv-wizard.fish"):
+                  "venv-wizard.sh", "venv-wizard.fish", "nexushell-station.py"):
             _ckt_need(file_sha256(os.path.join(idest, f)) == file_sha256(os.path.join(tree, f)),
                       f"installed {f} differs from the source tree")
         code, out, err = _ckt_run(["bash", os.path.join(tree, "uninstall.sh")], env,
                                   cwd=tree)
         _ckt_need(code == 0, f"uninstall exit {code}: {err.strip()[:160]!r}")
         _ckt_need(file_sha256(mem) == before, "install/uninstall touched the memory")
-        return "the five files land byte-identical; the memory is untouched by install and uninstall"
+        return "the six files land byte-identical; the memory is untouched by install and uninstall"
+
+    def s_station():
+        port = _free_port()
+        proc, token = _station_launch(port)
+        try:
+            status, _, _ = _station_http(port, "GET", "/")
+            _ckt_need(status == 403, "the station answered without a token")
+            status, headers, _ = _station_http(port, "GET",
+                                               f"/?token={token}")
+            _ckt_need(status == 303
+                      and (headers.get("Set-Cookie") or "").startswith("nxstation="),
+                      "the station's token visit set no session cookie")
+        finally:
+            proc.terminate()
+            proc.wait(timeout=5)
+        return "the station component binds 127.0.0.1, refuses without its token, and answers with it"
 
     surface_checks = {
         "nexushell.bash": ("bash face", s_bash_face),
+        "nexushell-station.py": ("station", s_station),
         "nexushell.fish": ("fish face", s_fish_face),
         "venv-wizard.sh": ("venv wizard (bash)", s_wizard_bash),
         "venv-wizard.fish": ("venv wizard (fish)", s_wizard_fish),
@@ -1119,7 +2872,9 @@ def cmd_circuit(rest):
         preferred = ["remember", "suggest", "book", "stats", "smart",
                      "form", "fish-sync", "export", "import", "forget",
                      "seal", "verify", "lock", "unlock", "rollback",
-                     "audit", "circuit", "help"]
+                     "audit", "circuit", "help", "config", "memory-book",
+                     "tag", "knowledge", "dataset", "distill", "capture",
+                     "station", "station-password"]
         ordered = [op for op in preferred if op in ops] + \
                   [op for op in ops if op not in preferred]
         for op in ordered:
@@ -1227,8 +2982,10 @@ def main(argv):
         print(__doc__)
         return 2
     op, rest = argv[1], argv[2:]
-    if op == "remember" and len(rest) in (2, 3):
-        return cmd_remember(rest[0], rest[1], rest[2] if len(rest) == 3 else None)
+    if op == "remember" and len(rest) in (2, 3, 4):
+        return cmd_remember(rest[0], rest[1],
+                            rest[2] if len(rest) >= 3 else None,
+                            rest[3] if len(rest) == 4 else None)
     if op == "suggest":
         return cmd_suggest(rest)
     if op == "forget" and len(rest) == 1:
@@ -1263,6 +3020,27 @@ def main(argv):
         return cmd_circuit(rest)
     if op == "help" and not rest:
         return cmd_help()
+    if op == "memory-book" and rest and (
+            (rest[0] == "list" and len(rest) == 1)
+            or (rest[0] in ("new", "use", "delete") and len(rest) == 2)):
+        return cmd_memory_book(rest)
+    if op == "tag" and len(rest) == 2:
+        return cmd_tag(rest[0], rest[1])
+    if op == "knowledge" and (not rest
+                              or (len(rest) == 2 and rest[0] == "--book")):
+        return cmd_knowledge(rest)
+    if op == "dataset" and len(rest) == 2:
+        return cmd_dataset(rest[0], rest[1])
+    if op == "distill" and len(rest) == 2:
+        return cmd_distill(rest[0], rest[1])
+    if op == "capture":
+        return cmd_capture(rest)
+    if op == "config":
+        return cmd_config(rest)
+    if op == "station":
+        return cmd_station(rest)
+    if op == "station-password":
+        return cmd_station_password(rest)
     print(__doc__)
     return 2
 
