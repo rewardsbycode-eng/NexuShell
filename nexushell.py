@@ -92,12 +92,18 @@ def load_entries(path=None):
     return entries
 
 
-def write_all(entries, path=None):
+def write_all(entries, path=None, private=True):
+    """Write a memory file. Memory holds the commands the user typed,
+    so a NEW file is created owner-only (0600) and a new folder 0700.
+    An existing file keeps the mode it has. private=False keeps the
+    old behaviour (the umask decides) for files the user chose to share."""
     path = path or mempath()
     parent = os.path.dirname(path)
     if parent:
-        os.makedirs(parent, exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
+        os.makedirs(parent, mode=0o700 if private else 0o777, exist_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC,
+                 0o600 if private else 0o666)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(json.dumps(HEADER) + "\n")
         for e in entries:
             f.write(json.dumps(e) + "\n")
@@ -130,7 +136,7 @@ def is_locked():
 def audit(event, result):
     """Append one event to the Arbiter's audit log. Append-only:
     the log is the record, and the record is never rewritten."""
-    os.makedirs(arbdir(), exist_ok=True)
+    os.makedirs(arbdir(), mode=0o700, exist_ok=True)
     entry = {"event": event, "ts": int(time.time()), "result": result}
     with open(auditpath(), "a", encoding="utf-8") as f:
         f.write(json.dumps(entry) + "\n")
@@ -299,7 +305,7 @@ def cmd_forget(cmd_text):
 
 def cmd_export(path):
     entries = load_entries()
-    write_all(entries, path)
+    write_all(entries, path, private=False)
     print(f"exported {len(entries)} entries to {path}")
     return 0
 
@@ -407,7 +413,7 @@ def cmd_seal():
         audit("seal", "refused: locked")
         return 1
     entries = load_entries()
-    os.makedirs(arbdir(), exist_ok=True)
+    os.makedirs(arbdir(), mode=0o700, exist_ok=True)
     write_all(entries, sealpath())
     digest = file_sha256(sealpath())
     record = {"sha256": digest, "entries": len(entries), "ts": int(time.time())}
@@ -430,11 +436,24 @@ def load_seal():
     return record, load_entries(sealpath())
 
 
+def seal_matches(record):
+    """True when the sealed copy still has the sha256 recorded at seal
+    time. An older seal.json with no sha256 cannot be checked and is
+    accepted as before; one that has it must match."""
+    recorded = record.get("sha256")
+    return recorded is None or recorded == file_sha256(sealpath())
+
+
 def cmd_verify():
     record, sealed = load_seal()
     if record is None:
         print("verify: no seal — run nexus seal first")
         audit("verify", "no seal")
+        return 1
+    if not seal_matches(record):
+        print("verify: SEAL TAMPERED - the sealed copy no longer matches "
+              "the sha256 recorded when it was sealed")
+        audit("verify", "seal tampered: sealed copy does not match its recorded sha256")
         return 1
     now = load_entries()
     added = sum((Counter(map(entry_key, now)) - Counter(map(entry_key, sealed))).values())
@@ -450,7 +469,7 @@ def cmd_verify():
 
 
 def cmd_lock():
-    os.makedirs(arbdir(), exist_ok=True)
+    os.makedirs(arbdir(), mode=0o700, exist_ok=True)
     if not os.path.exists(mempath()):
         write_all([])
     with open(lockpath(), "w", encoding="utf-8") as f:
@@ -465,7 +484,7 @@ def cmd_unlock():
     if os.path.exists(lockpath()):
         os.remove(lockpath())
     if os.path.exists(mempath()):
-        os.chmod(mempath(), 0o644)
+        os.chmod(mempath(), 0o600)
     audit("unlock", "unlocked")
     print("unlocked")
     return 0
@@ -482,9 +501,15 @@ def cmd_rollback():
         print("rollback: refused - no seal (run nexus seal first)", file=sys.stderr)
         audit("rollback", "refused: no seal")
         return 1
+    if not seal_matches(record):
+        print("rollback: refused - the sealed copy no longer matches its "
+              "recorded sha256", file=sys.stderr)
+        audit("rollback", "refused: seal tampered")
+        return 1
     # Never destroy on the way back: keep the current state first.
     if os.path.exists(mempath()):
         shutil.copyfile(mempath(), os.path.join(arbdir(), "pre-rollback-memory.jsonl"))
+        os.chmod(os.path.join(arbdir(), "pre-rollback-memory.jsonl"), 0o600)
     else:
         write_all([], os.path.join(arbdir(), "pre-rollback-memory.jsonl"))
     shutil.copyfile(sealpath(), mempath())
