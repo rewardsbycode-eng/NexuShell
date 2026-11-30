@@ -314,9 +314,9 @@ Command| Purpose
 
 Project Status
 
-Version: v0.2.2
+Version: v0.3.0
 
-NexuShell has a dedicated test-loop suite covering its engine, shell integrations, virtual environment wizard, Arbiter, project books, installation, activation, and Smart Mechanism.
+NexuShell has a dedicated test-loop suite covering its engine, shell integrations, virtual environment wizard, Arbiter, project books, installation, activation, Smart Mechanism, and the seal-and-permissions hardening.
 
 The documented test loops are:
 
@@ -325,10 +325,11 @@ Test loop| Checks
 "nexushell-fish-test-loop.sh"| 25
 "nexushell-arbiter-test-loop.sh"| 34
 "nexushell-phases-test-loop.sh"| 53
-"nexushell-guide-test-loop.sh"| 29
+"nexushell-guide-test-loop.sh"| 38
 "nexushell-fish-wizard-test-loop.sh"| 29
 "nexushell-smart-test-loop.sh"| 56
-Total| 251
+"nexushell-hardening-test-loop.sh"| 16
+Total| 276
 
 The original project validation reports describe successful test loops in both the builder's sandbox and the author's machine.
 

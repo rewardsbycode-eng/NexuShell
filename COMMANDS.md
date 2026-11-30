@@ -324,7 +324,14 @@ verify: CHANGED (+3 added, -1 removed, 49 now vs 47 sealed)
 ```
 
 Both answers exit 0. **With no seal, `verify` refuses:** it prints
-`verify: no seal — run nexus seal first` and exits 1.
+`verify: no seal — run nexus seal first` and exits 1. **If the sealed
+copy no longer matches the SHA-256 recorded in `seal.json`, `verify`
+refuses the seal itself:** it prints `verify: SEAL TAMPERED - the
+sealed copy does not match the sha256 recorded in seal.json;
+refusing to trust this seal`, exits 1, and writes the refusal to the
+audit log. A `seal.json` written before the hash was recorded
+carries no `sha256` and is accepted as before — old files never
+break.
 
 ### `nexus lock`
 
@@ -347,7 +354,8 @@ locked
 
 ### `nexus unlock`
 
-Removes the lock marker and makes the memory file writable again.
+Removes the lock marker and makes the memory file writable again —
+at mode 0600, owner-only, not the wider 0644 it once returned to.
 
 ```
 $ nexus unlock
@@ -357,7 +365,8 @@ unlocked
 ### `nexus rollback`
 
 Restores the sealed memory. First — always — the memory as it stands is
-kept at `~/.nexushell/arbiter/pre-rollback-memory.jsonl`, so rolling back
+kept at `~/.nexushell/arbiter/pre-rollback-memory.jsonl` (mode 0600),
+so rolling back
 never destroys the state you roll back from. Then the sealed snapshot is
 copied over the memory.
 
@@ -367,8 +376,10 @@ rolled back to the seal (47 entries); previous state kept as pre-rollback-memory
 ```
 
 **Refusals:** while locked, `rollback` refuses (exit 1); with no seal, it
-prints `rollback: refused - no seal (run nexus seal first)` and exits 1.
-Both refusals are written to the audit log.
+prints `rollback: refused - no seal (run nexus seal first)` and exits 1;
+and if the sealed copy does not match the SHA-256 recorded in
+`seal.json`, `rollback` refuses the seal itself — a tampered seal
+restores nothing. Every refusal is written to the audit log.
 
 ### `nexus audit`
 

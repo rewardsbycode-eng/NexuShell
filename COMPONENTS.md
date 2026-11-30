@@ -468,6 +468,20 @@ travel teaching present, and the finale's per-shell learning
 counts taken from the smart readout.
 **Current result: 56 passed, 0 failed, 0 not run.**
 
+### `nexushell-hardening-test-loop.sh` — the seal and permissions hardening
+
+16 checks (H1–H9): a new memory file created at mode 0600 inside a
+folder at 0700; the sealed copy at 0600 and the Arbiter folder at
+0700; a locked memory staying 0444, and an unlocked memory returning
+to 0600, not 0644; an export file following the umask; a clean seal
+verifying MATCH; a tampered sealed copy reported as SEAL TAMPERED,
+exiting 1, and written to the audit log; a rollback from a tampered
+seal refused, with the memory untouched; a fresh seal verifying
+MATCH again; an old `seal.json` with no recorded SHA-256 still
+verifying — old files never break; and the pre-rollback copy kept
+at 0600.
+**Current result: 16 passed, 0 failed, 0 not run.**
+
 ---
 
 Generous software, with built-in privacy.
