@@ -56,6 +56,27 @@ Commands:
   config get "<key>"         print one setting
   config set "<key>" "<value>"
                              set capture_cap_kb or station_port
+  debug report [--full-paths]
+                             the doctor report: the suite, the settings,
+                             the memory and the seal, read-only - run it
+                             when something is wrong, and share the
+                             output; an unexpected failure at a
+                             terminal prints one line pointing here
+  debug on                   turn the one persistent debug setting on
+                             (a terminal act; the flip is recorded in
+                             the debug log)
+  debug off                  turn the debug setting off - the easy
+                             direction, no questions asked
+  debug status               read-only: is debug on, since when, and
+                             from where - it names the active source
+  debug tail [-n <count>]    print the last lines of the debug log
+                             (default 200), read-only
+  debug clear                delete the debug log; it asks twice, at
+                             a terminal only, and the second ask
+                             states what is being agreed to
+  --debug <command>          run one command with the debug trace
+                             on, for that run only; the persistent
+                             setting is not touched
   station                    start the Configuration Station: a local
                              web page on 127.0.0.1, in the foreground
                              (Ctrl-C stops it)
@@ -202,13 +223,16 @@ book - distill writes book-format candidates only where you
 point it - and export, import, and stats do not touch books.
 """
 import base64
+import datetime
 import getpass
 import hashlib
 import hmac
 import json
 import os
+import platform
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -2364,6 +2388,157 @@ def cmd_circuit(rest):
                   "a corrupt config did not fall back to the defaults")
         return "defaults print, set/get round-trips, refusals hold, a corrupt file falls back"
 
+    def c_debug():
+        # The debug system: stage 1's doctor report, stage
+        # 2's switch, and stage 3's trace. The report must
+        # print, exit 0, hash itself correctly, keep the
+        # password hash out of the output, and - the strong
+        # rule - change nothing in the home it reports on; the
+        # switch must flip the one setting, speak its state
+        # plainly, and be witnessed by the flip log; a flagged
+        # run must trace by hash and prefix only and leave the
+        # setting untouched.
+        def snap():
+            state = {}
+            for dirpath, _, files in os.walk(nxhome):
+                for name in files:
+                    p = os.path.join(dirpath, name)
+                    with open(p, "rb") as fh:
+                        state[os.path.relpath(p, nxhome)] = \
+                            hashlib.sha256(fh.read()).hexdigest()
+            return state
+        before = snap()
+        code, out, _ = eng("debug", "report")
+        _ckt_need(code == 0, f"debug report exit code: {code}")
+        _ckt_need(out.startswith("NexuShell debug report (format 1)\n"
+                                 "paths: shortened (~)\n"),
+                  "the report header is wrong")
+        _ckt_need("station_password:" in out and "pbkdf2" not in out,
+                  "the report misstated or leaked the station password")
+        rows = out.splitlines()
+        _ckt_need(rows[-1].startswith("report sha256: "),
+                  "the report does not end with its hash line")
+        stated = rows[-1].split(": ", 1)[1]
+        body = "".join(ln + "\n" for ln in rows[:-1])
+        _ckt_need(hashlib.sha256(body.encode("utf-8")).hexdigest()
+                  == stated, "the report's sha256 does not recompute")
+        _ckt_need(snap() == before,
+                  "the report changed the home it reported on")
+        code, out, _ = eng("debug", "tail")
+        _ckt_need(code == 0 and "no debug log yet" in out,
+                  "debug tail before any log did not answer "
+                  "plainly, exit 0")
+        code, _, _ = eng("debug")
+        _ckt_need(code == 2, "a bare `debug` was not refused with exit 2")
+        # Stage 2: the switch. Status reads off before any flip;
+        # on flips the one setting and says since when and from
+        # where; a second on changes nothing; off flips it back;
+        # the report agrees at each step; and the flip log
+        # witnesses exactly the two flips (the status and report
+        # calls in between record nothing), mode 600 in a mode
+        # 700 folder.
+        code, out, _ = eng("debug", "status")
+        _ckt_need(code == 0
+                  and out.splitlines()[0] == "debug: off",
+                  f"status before any flip: {out.strip()!r}")
+        code, out, _ = eng("debug", "on")
+        _ckt_need(code == 0 and "debug: on since " in out
+                  and "(turned on from: terminal)" in out,
+                  f"debug on: {out.strip()!r}")
+        code, out, _ = eng("debug", "status")
+        _ckt_need(out.splitlines()[0].startswith("debug: on since ")
+                  and "(turned on from: terminal)" in out,
+                  f"status while on: {out.strip()!r}")
+        code, out, _ = eng("debug", "report")
+        _ckt_need(any(ln.startswith("debug: on since ")
+                      and "(source: terminal)" in ln
+                      for ln in out.splitlines()),
+                  "the report disagrees with the switch (on)")
+        code, out, _ = eng("debug", "on")
+        _ckt_need(code == 0 and "already on" in out,
+                  f"a second debug on: {out.strip()!r}")
+        code, out, _ = eng("debug", "off")
+        _ckt_need(code == 0 and out.strip() == "debug: off",
+                  f"debug off: {out.strip()!r}")
+        code, out, _ = eng("debug", "status")
+        _ckt_need(out.splitlines()[0] == "debug: off",
+                  f"status after off: {out.strip()!r}")
+        code, out, _ = eng("debug", "report")
+        _ckt_need(any(ln.startswith("debug: off;")
+                      for ln in out.splitlines()),
+                  "the report disagrees with the switch (off)")
+        logpath = os.path.join(nxhome, "debug", "debug.log")
+        with open(logpath, "r", encoding="utf-8") as f:
+            flips = [json.loads(row) for row in f if row.strip()]
+        _ckt_need([fl["flip"] for fl in flips] == ["on", "off"],
+                  f"the flip log holds {flips!r}")
+        _ckt_need(all(fl["source"] == "terminal" for fl in flips),
+                  "a flip line lacks its source")
+        _ckt_need(stat.S_IMODE(os.stat(logpath).st_mode) == 0o600,
+                  "the debug log is not mode 600")
+        _ckt_need(stat.S_IMODE(os.stat(
+            os.path.dirname(logpath)).st_mode) == 0o700,
+            "the debug folder is not mode 700")
+        # Stage 3: the one-shot flag traces one run without
+        # touching the setting, the log holds the run's marker
+        # argument as hash and prefix only - never as text -
+        # tail prints the log, and a plain run afterwards
+        # (the setting is off here) leaves no trace entries.
+        marker = "NXCKT-TRACE-MARKER-0123456789abcdef"
+        cfgpath = os.path.join(nxhome, "config.json")
+        with open(cfgpath, "rb") as f:
+            cfg_before = f.read()
+        code, _, err = eng("--debug", "suggest", marker, work)
+        _ckt_need(code == 0,
+                  f"a flagged suggest run failed: {err.strip()}")
+        with open(cfgpath, "rb") as f:
+            _ckt_need(f.read() == cfg_before,
+                      "a flagged run changed config.json")
+        with open(logpath, "r", encoding="utf-8") as f:
+            logtext = f.read()
+        _ckt_need(marker not in logtext,
+                  "the debug log holds a traced argument's "
+                  "full text")
+        digest = hashlib.sha256(
+            marker.encode("utf-8")).hexdigest()
+        records = [json.loads(row)
+                   for row in logtext.splitlines() if row.strip()]
+        starts = [r for r in records
+                  if r.get("event") == "run-start"
+                  and r.get("source") == "flag"]
+        _ckt_need(len(starts) == 1
+                  and starts[0].get("op") == "suggest",
+                  f"the flagged run's start entry: {starts!r}")
+        argrecs = [r for r in records
+                   if r.get("event") == "arg"
+                   and r.get("sha256") == digest]
+        _ckt_need(len(argrecs) == 1
+                  and argrecs[0].get("prefix") == marker[:6]
+                  and argrecs[0].get("len") == len(marker),
+                  f"the marker argument's trace entry: "
+                  f"{argrecs!r}")
+        ends = [r for r in records
+                if r.get("event") == "run-end"
+                and r.get("op") == "suggest"]
+        _ckt_need(len(ends) == 1 and ends[0].get("exit") == 0,
+                  f"the flagged run's end entry: {ends!r}")
+        code, out, _ = eng("debug", "tail")
+        _ckt_need(code == 0 and "run-start" in out,
+                  "debug tail did not print the log")
+        nlines = len(records)
+        code, _, _ = eng("suggest", marker, work)
+        _ckt_need(code == 0, "a plain suggest run failed")
+        with open(logpath, "r", encoding="utf-8") as f:
+            _ckt_need(sum(1 for row in f if row.strip())
+                      == nlines,
+                      "a plain run after a flagged one was "
+                      "traced")
+        return ("report prints, self-hashes, leaks no password hash, "
+                "and changes nothing; the switch flips one setting, "
+                "status names it, and the flip log witnesses it; "
+                "a flagged run traces by hash and prefix only and "
+                "leaves the setting untouched")
+
     def c_memory_book():
         code, _, err = eng("memory-book", "new", "alpha")
         _ckt_need(code == 0, f"book new: {err.strip()}")
@@ -2701,7 +2876,8 @@ def cmd_circuit(rest):
         "import": c_export_import, "forget": c_forget, "seal": c_seal,
         "verify": c_verify, "lock": c_lock, "unlock": c_unlock,
         "rollback": c_rollback, "audit": c_audit, "circuit": c_circuit_self,
-        "help": c_help, "config": c_config, "memory-book": c_memory_book,
+        "help": c_help, "config": c_config, "debug": c_debug,
+        "memory-book": c_memory_book,
         "tag": c_tag, "knowledge": c_knowledge, "dataset": c_dataset,
         "distill": c_distill, "capture": c_capture,
         "station": c_station, "station-password": c_station_password,
@@ -2872,7 +3048,8 @@ def cmd_circuit(rest):
         preferred = ["remember", "suggest", "book", "stats", "smart",
                      "form", "fish-sync", "export", "import", "forget",
                      "seal", "verify", "lock", "unlock", "rollback",
-                     "audit", "circuit", "help", "config", "memory-book",
+                     "audit", "circuit", "help", "config", "debug",
+                     "memory-book",
                      "tag", "knowledge", "dataset", "distill", "capture",
                      "station", "station-password"]
         ordered = [op for op in preferred if op in ops] + \
@@ -2977,7 +3154,701 @@ def cmd_circuit(rest):
     return 0 if verdict == "green" else 1
 
 
+# ---------------------------------------------------------------
+# debug - the built-in debug system (AVS ruling, 2026-12-01: a
+# system that cannot debug itself is a system no one can fix).
+# It is built in stages. Stage 1 is `debug report`, the doctor
+# report, and it is READ-ONLY in the strongest sense: it writes
+# nothing, creates nothing, appends nothing - in particular it
+# never calls audit(); where it needs the seal's state it reads
+# it through load_seal / seal_matches directly, never through
+# cmd_verify. Diagnostics fail OPEN, the stated opposite of the
+# security guards, which fail closed: a section that cannot be
+# read prints "unavailable: <reason>" and the report carries on,
+# and the report exits 0 even in a broken home, because the
+# report is what you run when something is already broken.
+# Stage 2 is the persistent switch: `debug on` / `off` /
+# `status` - ONE setting in config.json (the keys `debug`,
+# `debug_since`, `debug_source`), read fresh on every call so
+# a flip lands on the next process's next step, flipped on
+# only from a terminal, and witnessed from day one by an
+# append-only flip log at <home>/debug/debug.log (folder 700,
+# file 600). The switch's own proof is the off-means-off test:
+# with the setting off, the engine's answers are
+# byte-identical to the previous stage's engine.
+# Stage 3 completes the system: the per-operation trace in
+# that same log (a run-start entry, one entry per argument
+# holding only its first 6 characters, its sha256, and its
+# length - never the argument itself - and a run-end entry
+# with the exit code), the one-shot `--debug` flag (AVS's
+# explicit invocation: trace one run, touch no setting),
+# rotation of the log at 1 MB with one older file kept,
+# `debug tail`, the double-asked terminal-only `debug
+# clear`, and the failure hint: an uncaught exception at an
+# interactive terminal prints its traceback, then one line
+# pointing at `debug report`. Reasoned refusals and
+# verdicts return their codes and never reach the hint -
+# their silence is by construction, not by filtering.
+# ---------------------------------------------------------------
+
+DEBUG_REPORT_FORMAT = 1
+DEBUG_LOG_CAP = 1024 * 1024  # the debug log rotates past 1 MB
+DEBUG_HINT = ("debug: that failure was unexpected - "
+              "`nexus debug report` prints this system's "
+              "state, and sharing it helps whoever looks "
+              "into the failure")
+# This process's own invocation facts, set by main() before
+# dispatch: the op it is running, and whether it was invoked
+# with the one-shot --debug flag. The trace and the failure
+# hint read them; main() is the only writer.
+_PROCESS_OP = None
+_PROCESS_FLAG_DEBUG = False
+# Per-process: the debug log speaks its failure warning once
+# (diagnostics fail open - and, after the first word, quietly).
+_DEBUG_LOG_WARNED = False
+SUITE_FILES = ("COMMANDS.md", "nexushell-station.py",
+               "nexushell.bash", "nexushell.fish")
+
+
+def _report_path(path, user_home, full_paths):
+    """A path as the report prints it: the user's home prefix
+    shortened to ~, unless full paths were asked for."""
+    if full_paths or not user_home:
+        return path
+    if path == user_home:
+        return "~"
+    if path.startswith(user_home + os.sep):
+        return "~" + path[len(user_home):]
+    return path
+
+
+def _report_section(lines, label, fn):
+    """Append one report section, fail-open: fn returns the
+    section's lines; a section that raises becomes one
+    'unavailable' line and the report carries on."""
+    try:
+        lines.extend(fn())
+    except Exception as exc:
+        lines.append(f"{label}: unavailable: "
+                     f"{type(exc).__name__}: {exc}")
+
+
+def _debug_report_lines(full_paths):
+    user_home = os.path.expanduser("~")
+    here = os.path.dirname(os.path.abspath(__file__))
+    lines = [f"NexuShell debug report (format {DEBUG_REPORT_FORMAT})",
+             "paths: full" if full_paths else "paths: shortened (~)",
+             "generated: " + datetime.datetime.now().astimezone()
+             .isoformat(timespec="seconds"),
+             f"host: {platform.node()}",
+             f"platform: {platform.system()} {platform.release()}",
+             f"python: {platform.python_version()}"]
+
+    def engine_line():
+        path = os.path.abspath(__file__)
+        return [f"engine: {_report_path(path, user_home, full_paths)} "
+                f"{os.path.getsize(path)} bytes "
+                f"sha256 {file_sha256(path)}"]
+    _report_section(lines, "engine", engine_line)
+
+    def suite_lines():
+        out = []
+        for name in sorted(SUITE_FILES):
+            path = os.path.join(here, name)
+            if not os.path.isfile(path):
+                # A missing suite file is stated, never silently
+                # skipped: an absent line and an absent file are
+                # different findings, and a diff should show it.
+                out.append(f"suite {name}: absent")
+            else:
+                out.append(
+                    f"suite {name}: "
+                    f"{_report_path(path, user_home, full_paths)} "
+                    f"{os.path.getsize(path)} bytes "
+                    f"sha256 {file_sha256(path)}")
+        return out
+    _report_section(lines, "suite", suite_lines)
+
+    def home_line():
+        source = ("from NEXUSHELL_HOME"
+                  if os.environ.get("NEXUSHELL_HOME") else "default")
+        return [f"home: {_report_path(home(), user_home, full_paths)} "
+                f"({source})"]
+    _report_section(lines, "home", home_line)
+
+    def config_lines():
+        eff = load_config()
+        # The station password is reported only as set / not set;
+        # the stored hash itself never appears in the report.
+        password = "set" if eff["station_password_hash"] else "not set"
+        return [f"config: capture_cap_kb: {eff['capture_cap_kb']}",
+                f"config: station_password: {password}",
+                f"config: station_port: {eff['station_port']}"]
+    _report_section(lines, "config", config_lines)
+
+    def memory_line():
+        book = active_book(notice=False)
+        return [f'memory: book "{book}", {len(load_entries())} entries']
+    _report_section(lines, "memory", memory_line)
+
+    def seal_line():
+        # Read-only, exactly cmd_verify's comparison minus its
+        # audit lines and prints. A seal record that cannot be
+        # read at all reports as "none" - the same answer
+        # load_seal gives cmd_verify for the same state.
+        record, sealed = load_seal()
+        if record is None:
+            return ["seal: none"]
+        if not isinstance(record, dict):
+            return ["seal: unavailable: the seal record is not "
+                    "a JSON object"]
+        if not seal_matches(record):
+            return ["seal: tampered"]
+        same = (Counter(map(entry_key, load_entries()))
+                == Counter(map(entry_key, sealed)))
+        return ["seal: match" if same else "seal: changed"]
+    _report_section(lines, "seal", seal_line)
+
+    def capture_line():
+        state = load_capture_state()
+        if state is None:
+            return ["capture: off"]
+        return [f'capture: on, dataset "{state["name"]}"']
+    _report_section(lines, "capture", capture_line)
+
+    def shell_lines():
+        out = []
+        for name in sorted(SHELLS):
+            found = shutil.which(name)
+            if found:
+                out.append(f"shell {name}: "
+                           f"{_report_path(found, user_home, full_paths)}")
+            else:
+                out.append(f"shell {name}: not found")
+        return out
+    _report_section(lines, "shell", shell_lines)
+
+    def circuit_line():
+        path = os.path.join(home(), "circuit-log.jsonl")
+        if not os.path.exists(path):
+            return ["circuit: no circuit record"]
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            rows = [row for row in f if row.strip()]
+        if not rows:
+            return ["circuit: no circuit record"]
+        rec = json.loads(rows[-1])
+        checks = rec.get("checks") or []
+        passed = sum(1 for c in checks if c.get("status") == "pass")
+        return [f"circuit: last {rec.get('at', '?')}, "
+                f"verdict {rec.get('verdict', '?')} "
+                f"({passed}/{len(checks)} checks)"]
+    _report_section(lines, "circuit", circuit_line)
+
+    # The persistent debug setting, read fresh like everything
+    # else in this report; the report only reads - it never
+    # records a flip and never creates the debug folder or
+    # log. The station mirror's environment variable
+    # (test-only, undocumented) is also named when this
+    # process carries it - whether it is set, never its value.
+    setting = load_debug_setting()
+    if setting["on"]:
+        state = (f"on since {setting['since'] or 'an unknown time'} "
+                 f"(source: {setting['source'] or 'unknown'})")
+    else:
+        state = "off"
+    mirror = ("set for this process"
+              if os.environ.get("NEXUSHELL_STATION_DEBUG")
+              else "not set")
+    lines.append(f"debug: {state}; station mirror env "
+                 f"NEXUSHELL_STATION_DEBUG: {mirror}")
+    return lines
+
+
+def cmd_debug_report(full_paths=False):
+    lines = _debug_report_lines(full_paths)
+    # The final line hashes the report itself: the sha256 of the
+    # exact bytes printed before it - every preceding line's
+    # UTF-8 bytes, each followed by one "\n", in order. The
+    # final line and its own newline are NOT covered.
+    body = "".join(line + "\n" for line in lines)
+    digest = hashlib.sha256(body.encode("utf-8")).hexdigest()
+    sys.stdout.write(body)
+    print(f"report sha256: {digest}")
+    return 0
+
+
+def _now_iso():
+    """Now, local, ISO with seconds - the stamp format the
+    report's generated: line already uses."""
+    return datetime.datetime.now().astimezone() \
+        .isoformat(timespec="seconds")
+
+
+def debug_dir():
+    return os.path.join(home(), "debug")
+
+
+def debug_log_path():
+    return os.path.join(debug_dir(), "debug.log")
+
+
+def load_debug_setting():
+    """The persistent debug setting, read fresh from the raw
+    config on every call - no caching anywhere, so a flip in
+    one process is visible to the next process's very next
+    call (CL 1.2's switch discipline: the switch is the
+    setting, and the setting is read on every call). Per-key
+    fall-back, the config file's standing philosophy: `debug`
+    must be the boolean true to be on - anything else
+    (missing, corrupt, a truthy string) reads as off; the
+    since/source stamps must be non-empty strings to be
+    believed. The keys live in config.json but are the debug
+    op's own: `config set`'s whitelist stays untouched."""
+    raw = _config_raw()
+    since = raw.get("debug_since")
+    source = raw.get("debug_source")
+    return {"on": raw.get("debug") is True,
+            "since": since if isinstance(since, str) and since
+            else None,
+            "source": source if isinstance(source, str) and source
+            else None}
+
+
+def debug_enabled():
+    """Is the persistent debug setting on, right now? Reads
+    config.json fresh on every call. Stage 3's trace will hook
+    through this; status and the report already read through
+    the same door."""
+    return load_debug_setting()["on"]
+
+
+def _save_debug_setting(on, since=None, source=None):
+    """Write the debug keys into the raw config through the
+    same atomic write as every setting, preserving the user's
+    other keys. Turning off keeps the since/source stamps:
+    they record the most recent flip-on, which is what their
+    names say, and the off flip itself is witnessed in the
+    debug log."""
+    raw = _config_raw()
+    raw["debug"] = bool(on)
+    if on:
+        raw["debug_since"] = since
+        raw["debug_source"] = source
+    atomic_write(config_path(), json.dumps(raw, indent=2) + "\n")
+
+
+def _debug_log_warn(what, exc):
+    """Speak a debug-log failure warning - once per process.
+    Diagnostics fail open (see _append_debug_log): the first
+    failure is worth one line on stderr; a process whose log
+    is unwritable would otherwise repeat it on every record,
+    which is noise exactly when things are already wrong."""
+    global _DEBUG_LOG_WARNED
+    if _DEBUG_LOG_WARNED:
+        return
+    _DEBUG_LOG_WARNED = True
+    print(f"debug: warning - {what} ({exc}); the debug log "
+          "is a witness, never a gate, and the work itself "
+          "is unaffected", file=sys.stderr)
+
+
+def _debug_rotations():
+    """How many times the debug log has rotated - the count
+    `debug status` speaks. The count lives in the log itself:
+    each rotation leaves a marker line carrying the running
+    total ("rotations": N), the newest marker is the first
+    line of the fresh file a rotation leaves behind, and a
+    marker in the older file still counts until that file is
+    replaced. Read-only, and fail-open: a log that cannot be
+    read counts as 0 here, because status must never fail
+    over its witness. `debug clear` deletes both files, so
+    the count starts over with the log."""
+    count = 0
+    for path in (debug_log_path(), debug_log_path() + ".1"):
+        try:
+            with open(path, "r", encoding="utf-8",
+                      errors="replace") as f:
+                for row in f:
+                    try:
+                        rec = json.loads(row)
+                    except ValueError:
+                        continue
+                    if isinstance(rec, dict) \
+                            and rec.get("event") == "rotated":
+                        n = rec.get("rotations")
+                        if isinstance(n, int) and n > count:
+                            count = n
+        except OSError:
+            continue
+    return count
+
+
+def _rotate_debug_log():
+    """Move debug.log aside to debug.log.1 - the one older
+    file kept; a previous .1 is replaced - and open the
+    fresh log with a rotation marker as its first line.
+    Returns False when any part failed: if the move failed,
+    the caller appends to the existing file anyway, because
+    a witness over its cap is worth more than no witness."""
+    path = debug_log_path()
+    try:
+        os.replace(path, path + ".1")
+    except OSError as exc:
+        _debug_log_warn(f"the debug log at {path} could not "
+                        "be rotated", exc)
+        return False
+    marker = json.dumps({"at": _now_iso(), "event": "rotated",
+                         "rotations": _debug_rotations() + 1}) \
+        + "\n"
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT
+                     | os.O_APPEND, 0o600)
+        with os.fdopen(fd, "a", encoding="utf-8") as f:
+            f.write(marker)
+    except OSError as exc:
+        _debug_log_warn(f"the fresh debug log at {path} "
+                        "could not be opened", exc)
+        return False
+    return True
+
+
+def _append_debug_log(record):
+    """Append one JSON record to <home>/debug/debug.log,
+    rotating first when the record would take the file past
+    its 1 MB cap. The folder is created mode 700, the file
+    mode 600. Returns True when the record landed.
+
+    DIAGNOSTICS FAIL OPEN - the stated opposite of the
+    security guards, which fail closed. If the record cannot
+    be written, warn ONCE per process on stderr and return
+    False; the work the record witnesses has already taken
+    effect (or is about to) and is never held hostage by its
+    witness. Do not "fix" this to fail closed: a debug log
+    that can break the engine is a debug system that makes
+    things worse exactly when things are already wrong."""
+    line = json.dumps(record) + "\n"
+    try:
+        os.makedirs(debug_dir(), mode=0o700, exist_ok=True)
+        path = debug_log_path()
+        try:
+            size = os.path.getsize(path)
+        except OSError:
+            size = 0
+        if size > 0 and size + len(line.encode("utf-8")) \
+                > DEBUG_LOG_CAP:
+            _rotate_debug_log()
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT
+                     | os.O_APPEND, 0o600)
+        with os.fdopen(fd, "a", encoding="utf-8") as f:
+            f.write(line)
+        return True
+    except OSError as exc:
+        _debug_log_warn(f"a debug record was not written to "
+                        f"{debug_log_path()}", exc)
+        return False
+
+
+def _record_debug_flip(flip, source):
+    """Append one flip line to the debug log - the time, the
+    flip ("on" / "off"), and its source - through the shared
+    writer above, with its fail-open discipline: the setting
+    itself (config.json) has already taken effect and is
+    never held hostage by its witness."""
+    return _append_debug_log({"at": _now_iso(), "flip": flip,
+                              "source": source})
+
+
+def _debug_state_line(setting):
+    """The state, impossible to miss - the one wording that
+    status, on, and off all speak."""
+    if not setting["on"]:
+        return "debug: off"
+    since = setting["since"] or "an unknown time"
+    source = setting["source"] or "unknown"
+    return f"debug: on since {since} (turned on from: {source})"
+
+
+def cmd_debug_on():
+    """A deliberate terminal act: flip the one setting on and
+    stamp when, and from where. Already on: say so plainly,
+    change nothing (no new since, no new flip line)."""
+    setting = load_debug_setting()
+    if setting["on"]:
+        print(_debug_state_line(setting)
+              + " - already on, nothing changed")
+        return 0
+    _save_debug_setting(True, since=_now_iso(), source="terminal")
+    _record_debug_flip("on", "terminal")
+    print(_debug_state_line(load_debug_setting()))
+    return 0
+
+
+def cmd_debug_off():
+    """The easiest direction: no questions, no confirmation.
+    Already off: say so plainly."""
+    if not debug_enabled():
+        print("debug: off - already off, nothing changed")
+        return 0
+    _save_debug_setting(False)
+    _record_debug_flip("off", "terminal")
+    print("debug: off")
+    return 0
+
+
+def cmd_debug_status():
+    """READ-ONLY: writes nothing, records nothing. Prints the
+    state; names the station-mirror env var when this process
+    carries it (status always names the active source); and,
+    when a flip log exists, sizes it."""
+    print(_debug_state_line(load_debug_setting()))
+    if os.environ.get("NEXUSHELL_STATION_DEBUG"):
+        print("station mirror env NEXUSHELL_STATION_DEBUG: set "
+              "for this process only — not the persistent setting")
+    path = debug_log_path()
+    if os.path.isfile(path):
+        try:
+            lines = 0
+            flips = 0
+            with open(path, "r", encoding="utf-8",
+                      errors="replace") as f:
+                for row in f:
+                    if not row.strip():
+                        continue
+                    lines += 1
+                    try:
+                        rec = json.loads(row)
+                    except ValueError:
+                        continue
+                    if isinstance(rec, dict) and "flip" in rec:
+                        flips += 1
+            print(f"debug log: {path} "
+                  f"({os.path.getsize(path)} bytes, "
+                  f"{lines} lines: {flips} flips, "
+                  f"{_debug_rotations()} rotations)")
+        except OSError as exc:
+            print(f"debug log: present but unreadable ({exc})")
+    older = debug_log_path() + ".1"
+    if os.path.isfile(older):
+        print(f"debug log (older, kept by rotation): {older} "
+              f"({os.path.getsize(older)} bytes)")
+    return 0
+
+
+def _trace_source():
+    """Is this process's op invocation traced, and by which
+    source? "flag" when the process was invoked with the
+    one-shot --debug flag (the explicit, per-run cause wins
+    when both are present), else "setting" when the
+    persistent setting is on, read fresh at the run's start,
+    else None. The `debug` op itself is never traced: its
+    read-only members (report, status, tail) carry a
+    writes-nothing guarantee that tracing would falsify, its
+    flips are already witnessed by their own log lines, and
+    clear deletes the very log a trace would land in."""
+    if _PROCESS_OP is None or _PROCESS_OP == "debug":
+        return None
+    if _PROCESS_FLAG_DEBUG:
+        return "flag"
+    if debug_enabled():
+        return "setting"
+    return None
+
+
+def _trace_run_start(args, source):
+    """Witness a run's start: the op and the trace's source,
+    then one entry per argument holding ONLY the argument's
+    first 6 characters, its sha256 (of its UTF-8 bytes), and
+    its length in characters - never the argument itself.
+    The trace only observes: it writes to the debug log and
+    nowhere else, and through the fail-open writer, so a run
+    is never changed by being watched."""
+    op = args[0]
+    _append_debug_log({"at": _now_iso(), "event": "run-start",
+                       "op": op, "source": source})
+    for index, arg in enumerate(args[1:], 1):
+        _append_debug_log(
+            {"at": _now_iso(), "event": "arg", "op": op,
+             "index": index, "prefix": arg[:6],
+             "sha256": hashlib.sha256(
+                 arg.encode("utf-8")).hexdigest(),
+             "len": len(arg)})
+
+
+def _trace_run_end(op, code):
+    """Witness a run's end, with its exit code. A run that
+    dies on an uncaught exception never reaches this: its
+    run-start entry stands without an end, which is itself
+    the record that the run did not finish."""
+    _append_debug_log({"at": _now_iso(), "event": "run-end",
+                       "op": op, "exit": code})
+
+
+def _hint_allowed(exc_type):
+    """Every gate of the failure hint, checked at the crash:
+    the failure is unexpected (not an interrupt, not a
+    deliberate exit); a person is at a terminal (stdin AND
+    stderr both terminals - a terminal on only one side is
+    not a person, the house rule); the op is not a debug op;
+    debug is not already active for this process (a person
+    already debugging does not need the pointer); and no
+    capture session is recording (a hint printed there
+    would land in the recorded data)."""
+    if issubclass(exc_type, (KeyboardInterrupt, SystemExit)):
+        return False
+    if _PROCESS_OP is None or _PROCESS_OP == "debug":
+        return False
+    if _PROCESS_FLAG_DEBUG:
+        return False
+    try:
+        if not (sys.stdin.isatty() and sys.stderr.isatty()):
+            return False
+    except (AttributeError, ValueError, OSError):
+        return False
+    if os.environ.get("NEXUSHELL_CAPTURE_SESSION"):
+        return False
+    try:
+        if debug_enabled():
+            return False
+    except Exception:
+        return False
+    return True
+
+
+def _install_hint_hook():
+    """Wrap sys.excepthook so an UNCAUGHT exception prints
+    its original traceback (the default hook's work, kept
+    first and untouched) and then, only when every gate in
+    _hint_allowed holds, exactly one hint line on stderr
+    pointing at `nexus debug report`. Reasoned refusals and
+    verdicts never reach this hook - they return their exit
+    codes - so their silence needs no filtering here. The
+    exit code stays Python's own 1 and stdout is untouched.
+    Installed only from the __main__ block below: importing
+    this module (the station does) never installs it."""
+    default_hook = sys.excepthook
+
+    def _hint_hook(exc_type, exc, tb):
+        default_hook(exc_type, exc, tb)
+        try:
+            if _hint_allowed(exc_type):
+                print(DEBUG_HINT, file=sys.stderr)
+        except Exception:
+            pass
+
+    sys.excepthook = _hint_hook
+
+
+def cmd_debug_tail(rest):
+    """READ-ONLY: print the last N lines of the debug log
+    (the current file; the rotated older file is a separate
+    file on disk and is not read here). No log yet is a
+    plain answer, exit 0 - the log is born with the first
+    flip or the first traced run, not before."""
+    count = 200
+    if rest:
+        if len(rest) == 2 and rest[0] == "-n" \
+                and rest[1].isdigit() and int(rest[1]) > 0:
+            count = int(rest[1])
+        else:
+            print(__doc__)
+            return 2
+    path = debug_log_path()
+    if not os.path.isfile(path):
+        print("debug: no debug log yet")
+        return 0
+    with open(path, "r", encoding="utf-8",
+              errors="replace") as f:
+        rows = f.read().splitlines()
+    for row in rows[-count:]:
+        print(row)
+    return 0
+
+
+def cmd_debug_clear():
+    """Delete the debug log and its rotated older file -
+    the log is evidence, so deleting it is a person's act:
+    it takes a terminal (piped answers are refused plainly)
+    and it asks TWICE, the house Double-Ask, the second ask
+    stating what is being agreed to. Any answer but the
+    asked one aborts and deletes nothing. Clear does not
+    recreate the log: the next flip or traced run starts it
+    fresh, and the rotation count starts over with it."""
+    if not sys.stdin.isatty():
+        print("debug clear: refused - deleting the debug "
+              "log takes a person at a terminal; piped "
+              "answers are not accepted", file=sys.stderr)
+        return 1
+    paths = [p for p in (debug_log_path(),
+                         debug_log_path() + ".1")
+             if os.path.isfile(p)]
+    if not paths:
+        print("debug: no debug log to clear")
+        return 0
+    names = " and ".join(os.path.basename(p) for p in paths)
+    total = sum(os.path.getsize(p) for p in paths)
+    print(f"debug clear: the debug log is the debug "
+          f"system's evidence - {names} ({total} bytes).")
+    first = input("Delete the debug log? Type yes or no: ")
+    if first.strip().lower() != "yes":
+        print("debug clear: aborted - nothing deleted")
+        return 0
+    second = input('Type exactly "yes delete" to agree to '
+                   "deleting the debug log files, or "
+                   "anything else to keep them: ")
+    if second.strip() != "yes delete":
+        print("debug clear: aborted - nothing deleted")
+        return 0
+    for p in paths:
+        os.remove(p)
+    print(f"debug: cleared - {names} deleted; the next "
+          "flip or traced run starts a fresh log")
+    return 0
+
+
+def cmd_debug(rest):
+    if rest and rest[0] == "report" \
+            and rest[1:] in ([], ["--full-paths"]):
+        return cmd_debug_report(full_paths="--full-paths" in rest)
+    if rest == ["on"]:
+        return cmd_debug_on()
+    if rest == ["off"]:
+        return cmd_debug_off()
+    if rest == ["status"]:
+        return cmd_debug_status()
+    if rest and rest[0] == "tail":
+        return cmd_debug_tail(rest[1:])
+    if rest == ["clear"]:
+        return cmd_debug_clear()
+    print(__doc__)
+    return 2
+
+
 def main(argv):
+    """One invocation: peel a leading --debug (the one-shot
+    flag - that single run is traced, the persistent setting
+    untouched), record this process's op for the trace and
+    the failure hint, witness the run in the debug log when
+    tracing is active for it, and dispatch. A --debug
+    anywhere but the front is an ordinary argument."""
+    global _PROCESS_OP, _PROCESS_FLAG_DEBUG
+    args = list(argv[1:])
+    if args and args[0] == "--debug":
+        _PROCESS_FLAG_DEBUG = True
+        args = args[1:]
+    if not args:
+        print(__doc__)
+        return 2
+    _PROCESS_OP = args[0]
+    source = _trace_source()
+    if source is not None:
+        _trace_run_start(args, source)
+    code = _dispatch([argv[0]] + args)
+    if source is not None:
+        _trace_run_end(args[0], code)
+    return code
+
+
+def _dispatch(argv):
     if len(argv) < 2:
         print(__doc__)
         return 2
@@ -3037,6 +3908,8 @@ def main(argv):
         return cmd_capture(rest)
     if op == "config":
         return cmd_config(rest)
+    if op == "debug":
+        return cmd_debug(rest)
     if op == "station":
         return cmd_station(rest)
     if op == "station-password":
@@ -3046,4 +3919,5 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    _install_hint_hook()
     sys.exit(main(sys.argv))

@@ -513,7 +513,10 @@ that is not a valid dataset name (the memory-book name rule);
 a name whose dataset — or raw session file — already exists.
 Starting a capture inside a capture session also refuses. If
 the `script` program is not on the machine, the face says so
-and capture is undone, nothing recorded.
+and capture is undone, nothing recorded. The station can start
+a capture only by opening a NEW terminal for it (see
+`nexus station`); starting one in a terminal that is already
+open remains impossible, and the page says so.
 
 ### `nexus config` / `nexus config get "<key>"` / `nexus config set "<key>" "<value>"`
 
@@ -541,7 +544,183 @@ output cap, default **64**), `station_port` (default **8765**), and
 validates them as positive integers (a port: 1–65535); any other
 key is refused plainly (exit 1) — the password hash is set by the
 station's own command, not here. `config get "<key>"` prints one
-value; an unknown key is refused (exit 1).
+value; an unknown key is refused (exit 1). One more key lives in
+this file without being a `config set` key: `station_shell`,
+the station's chosen shell for new terminals, written by the
+station's own shell chooser through the same atomic machinery.
+The debug switch's keys (`debug`, `debug_since`,
+`debug_source`) live here the same way — written by the debug
+op itself, below, never through `config set`.
+
+### `nexus debug report [--full-paths]`
+
+The **doctor report** — the first piece of NexuShell's built-in
+debug system, and the one command to run when something is
+wrong. It prints the state of the whole suite in a fixed order,
+so two reports can be diffed line by line: the engine and the
+suite files beside it (each with its byte size and sha256), the
+NexuShell home and how it was chosen, the effective config, the
+active memory book and its entry count, the seal's state, the
+capture state, the shells on hand, the last circuit record, and
+what debug state this process can see.
+
+```
+$ nexus debug report
+NexuShell debug report (format 1)
+paths: shortened (~)
+generated: 2026-12-01T19:52:00-08:00
+...
+config: station_password: not set
+...
+report sha256: <sha256 of every byte printed before this line>
+```
+
+- **Read-only, completely.** The report writes nothing, creates
+  nothing, and appends nothing — not even an Arbiter audit line.
+  Running it changes no state, so it is safe to run at any time,
+  including from a system you are trying not to disturb.
+- **It works when things are broken.** No config, a missing or
+  damaged home, a corrupt seal — the report still prints and
+  exits 0. A section it cannot read says `unavailable: <reason>`
+  and the report carries on. (Diagnostics fail open, on purpose:
+  the report exists for exactly the moments when the rest is
+  already failing. The security guards are the opposite — they
+  fail closed.)
+- **Paths are shortened by default:** your home directory is
+  printed as `~`, and the second line says so
+  (`paths: shortened (~)`), so a report is safe to paste and
+  diffs cleanly against a report from another machine.
+  `--full-paths` prints absolute paths instead, and the second
+  line says `paths: full`.
+- **The station password is reported only as `set` or
+  `not set`** — the stored hash never appears in the report.
+- **The seal is reported as `none`, `match`, `changed`, or
+  `tampered`** — the same comparison `nexus verify` makes, read
+  without writing verify's audit line.
+- **The last line is the report's own hash:** the sha256 of
+  every byte printed before it, so a shared report can be
+  checked for completeness — nothing silently dropped on the
+  way.
+
+The rest of the debug system — the switch, the one-shot
+flag, the trace, and the hint — is described in the sections
+that follow.
+
+### `nexus debug on` / `nexus debug off` / `nexus debug status`
+
+The **switch** — the debug system's one persistent setting.
+It lives in `config.json` in the NexuShell home (the keys
+`debug`, `debug_since`, `debug_source`), is managed by the
+debug op itself, and is read fresh on every call, so a flip
+takes effect on the very next step — there is no restart and
+no stale state. It is one setting with many readers, never a
+second state that can disagree with the first.
+
+- **`nexus debug on`** turns it on. Turning it on is a
+  deliberate act by a person at a terminal — nothing else
+  turns it on. It stamps when it was turned on and from
+  where, and prints the state. Running it while already on
+  says so plainly and changes nothing.
+- **`nexus debug off`** turns it off — the easiest
+  direction. It asks no questions and needs no confirmation.
+- **`nexus debug status`** is read-only: it writes nothing
+  and records nothing. It prints the state so it cannot be
+  missed — `debug: off`, or `debug: on since <time> (turned
+  on from: terminal)` — and names any other active source:
+  if the station mirror's environment variable is set for
+  the process asking, status says so, and says it is that
+  process only, not the persistent setting. When a debug
+  log exists, status adds its size, how many lines and
+  flips it holds, and how many times it has rotated.
+
+Every flip is recorded from day one in an append-only log at
+`<home>/debug/debug.log` (the `debug` folder is mode 700,
+the file mode 600): one line per flip, carrying the time,
+the flip, and its source — so a log shows its own start and
+end. The same log also carries the trace (next section).
+And the log can never break the engine: if a record cannot
+be written, the engine warns once on stderr and the work
+still takes effect — the setting is the config write; the
+log is its witness. (Diagnostics fail open, on purpose;
+the security guards are the opposite.)
+
+### `nexus --debug <command>` — and the trace
+
+The **one-shot flag**: put `--debug` in front of any
+command and that single run is traced, whatever the
+persistent setting says. The setting is not touched —
+`config.json` is byte-identical after a flagged run (unless
+the command is itself a flip) — and when the run is over,
+nothing stays on. A `--debug` anywhere but the front is an
+ordinary argument, and `nexus --debug` with nothing after
+it prints the usage text and exits 2.
+
+While debug is active for a run — by the flag, or by the
+persistent setting — the run is witnessed in the debug log:
+
+- a **run-start** line: the time, the operation, and the
+  trace's source (`flag` or `setting`);
+- one line **per argument**, holding only the argument's
+  first 6 characters, its sha256, and its length — **never
+  the argument itself**, so the log is safe to share;
+- a **run-end** line with the exit code. A run that dies on
+  an unexpected failure leaves a start with no end, which
+  is itself the record that it did not finish.
+
+The trace only observes: a command's output and exit code
+are byte-identical with the trace on or off. The `debug`
+commands themselves are never traced — the report, status,
+and tail carry a writes-nothing guarantee, the flips are
+already witnessed by their own lines, and clear deletes
+the very log a trace would land in.
+
+**Rotation.** When a record would take the log past 1 MB,
+the log is first moved aside to `debug.log.1` — one older
+file is kept, no more — and the fresh log opens with a
+rotation marker line carrying the running rotation count,
+which `nexus debug status` also reports. If a rotation or
+a write fails, the engine warns once and carries on: the
+log is a witness, never a gate.
+
+The **station** follows the same setting: its terminal
+mirror reads the setting fresh for every answer, so a flip
+starts or stops the mirror with the next operation, no
+restart. Its page shows the debug state, and while the
+setting is on it offers an Off button — the flip is
+recorded with source `station`. The page can never turn
+debug on: no control for it exists there, and a forged
+request asking for it is refused.
+
+### `nexus debug tail [-n <count>]`
+
+Print the last lines of the debug log (the current file),
+200 by default. Read-only. When no log exists yet — no
+flip, no traced run — it answers `debug: no debug log yet`
+and exits 0.
+
+### `nexus debug clear`
+
+Delete the debug log and its rotated older file. The log
+is evidence, so deleting it is a person's act: clear
+**asks twice** (the house Double-Ask — the second ask
+states what is being agreed to, and any other answer
+aborts and deletes nothing), and it **takes a terminal**:
+piped answers are refused plainly. Clear does not recreate
+the log; the next flip or traced run starts it fresh, and
+the rotation count starts over with it.
+
+### The failure hint
+
+When a command fails **unexpectedly** — an error the
+engine did not foresee, not a refusal or a verdict it
+answered on purpose — and a person is sitting at a
+terminal, the engine prints the failure's traceback and
+then **one line** pointing at `nexus debug report`, so the
+report exists in the story of every real failure. The hint
+stays silent through pipes and scripts, inside a capture
+session, for the debug commands themselves, while debug is
+already on, and on Ctrl-C. Exit codes and ordinary output
+never change because of it.
 
 ### `nexus station`
 
@@ -570,9 +749,19 @@ command, and every result panel shows **(a) the exact command it
 ran and (b) its real output and exit code** — the station hides
 nothing behind its buttons. Sections: **Memory** (stats, the
 active memory book, one-click book switching, book creation, the
-knowledge view), **Training capture** (status, and finalize),
-**Datasets** (each dataset with its count, size, and path, plus
-scrub-export of a book or folder into the datasets folder),
+knowledge view), **Training capture** (status, finalize, and a
+button that opens a NEW terminal with capture already on under
+a name you give — capture still cannot be started in a
+terminal that is already open),
+**Datasets** (each dataset with its count, size, and path,
+scrub-export of a book or folder into the datasets folder, and
+per-dataset Archive / Restore / Delete: archiving moves the
+file into `datasets/archive/` — out of the active list, still
+listed on the page in its own archived view, and Restore
+brings it back byte for byte; delete is permanent and asks
+twice, so you type the dataset's exact name into its confirm
+field first. A capture that is still running is not a dataset
+yet — its target can be neither archived nor deleted),
 **Arbiter** (seal / verify / lock / unlock / rollback / audit —
 acting on the active book, as the page says), **Environments**,
 **Configuration** (the effective config; set `capture_cap_kb` /
@@ -589,16 +778,38 @@ confirm field before the removal is accepted. The station does
 a page cannot reach into an open shell. The page states this
 split itself, shows the exact wizard command `venv "<name>"`
 with a copy button, and offers **Open terminal** buttons — a new
-terminal the station launches (when it finds gnome-terminal,
-konsole, xfce4-terminal, or xterm), optionally with an
+terminal the station launches (when it finds ptyxis,
+gnome-terminal, kgx, konsole, xfce4-terminal, or xterm),
+optionally with an
 environment already activated, which it may do because it
 starts that process. When no emulator is found, the page says
 so plainly as a result, not an error.
 
+**Which shell a new terminal opens with** is also yours to
+choose: the station reads the shells listed in `/etc/shells`
+that really exist on the machine and displays them, each
+labelled honestly — **bash** and **fish** carry the NexuShell
+face (a terminal opened with one gets the face, the chosen
+environment, and capture), and any other shell is a **plain
+launch only: no NexuShell face**, so no environment activation
+and no capture apply to it, and the station refuses those
+launches for such a shell rather than pretend. Your choice is
+stored as `station_shell` in config.json (written through the
+engine's config machinery) and shown on the page; with no
+choice stored, new terminals open with bash when it is
+detected, else the first detected shell.
+
 **What the station cannot do** (stated on the page itself): it
-cannot **start** training capture — a recorded session needs
-your own shell, so capture starts in the terminal (the station
-shows its status and can finalize it); it cannot activate an
+cannot start training capture in a terminal that is **already
+open** — a recorded session needs a shell of its own. What it
+can do is open a NEW terminal with capture already on: name a
+dataset in the Training capture section and the launched
+shell's face starts the recorded session there, exactly as if
+you had typed `nexus capture on "<name>"` in it (the station
+pre-checks the name with the engine's own rules and refuses
+plainly — invalid name, a capture already on, an existing
+dataset — before anything is launched). The station also shows
+capture's status and can finalize it. It cannot activate an
 environment in an already-open terminal; it cannot set or clear
 its own password (below); and the main memory book's
 protections are the engine's and apply here exactly as in the
