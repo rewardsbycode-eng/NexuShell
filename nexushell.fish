@@ -142,8 +142,14 @@ end
 function _nexus_remember --on-event fish_postexec
     set -l _exit $status
     set -l _cmd $argv[1]
+    # fish keeps a command that starts with a space out of its
+    # history, and keeps everything out in private mode - NexuShell
+    # honours both: such a command is never remembered.
+    if set -q fish_private_mode; or string match -q -- ' *' "$_cmd"
+        return
+    end
     switch "$_cmd"
-        case '' 'nexus*' '_nexus*'
+        case '' 'nexus*' '_nexus*' venv 'venv *' venvls 'venvls *' venvrm 'venvrm *' list deactivate
             return
     end
     python3 "$_NEXUS_PY" remember "$_cmd" "$PWD" fish "$_exit" >/dev/null 2>&1

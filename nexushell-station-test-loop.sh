@@ -358,6 +358,10 @@ has "S8d2 fish construction names the fixture-env launcher" "$CONSTR8" "launch-f
 eq "S8e fish launchers run activate then face, and face then capture" "$(printf '%s\n' "$CONSTR8" | grep -o 'FISHSEQ:[A-Z,]*' | head -1)$(printf '%s\n' "$CONSTR8" | grep -o 'FISHSEQCAP:[A-Z,]*')" "FISHSEQ:ACTIVATE,FACEFISHSEQCAP:FACE,CAPTURE"
 eq "S8f faceless construction is the shell binary alone" "$(printf '%s\n' "$CONSTR8" | tail -1)" "/usr/bin/ptyxis -- /bin/sh"
 
+# S8g-S8i need a real fish; without one they are NOT RUN, never
+# failed and never passed silently.
+FISHBIN=$(command -v fish || true)
+if [ -n "$FISHBIN" ]; then
 # S8g - the fish outcome, S5n's analog: run the produced fish
 # construction headlessly and read the FINAL fish's own state.
 FISHINIT=$(python3 - <<'PYEOF'
@@ -375,7 +379,7 @@ PYEOF
 # process group, and an interactive shell in a non-foreground group
 # can stop itself (SIGTTIN) before running anything; -k 5 makes a
 # genuinely stuck shell FAIL in bounded time instead of hanging.
-FOUT=$(XDG_DATA_HOME="$T/xdg-s8" timeout --foreground -k 5 60 fish -C "$FISHINIT" -i -c 'set -l face missing; functions -q nexus; and set face function; printf "NXFISH PROMPT=%s VE=%s FACE=%s\n" (fish_prompt) "$VIRTUAL_ENV" $face' 2>/dev/null | grep "^NXFISH" | sed -e 's/\x1b\[[0-9;]*m//g' -e 's/\x1b(B//g')
+FOUT=$(XDG_DATA_HOME="$T/xdg-s8" timeout --foreground -k 5 60 fish -C "$FISHINIT" -i -c 'set -l face missing; functions -q nexus; and set face function; printf "NXFISH PROMPT=%s VE=%s FACE=%s\n" (fish_prompt) "$VIRTUAL_ENV" $face' 2>/dev/null | grep "^NXFISH" | sed -e 's/\x1b\[[0-9;]*m//g' -e 's/\x1b(B//g' -e 's/\x0f//g')
 case "$FOUT" in
   "NXFISH PROMPT=(fixture-env) "*" VE=$H/.virtualenvs/fixture-env FACE=function")
     ok "S8g the final fish itself carries the (env) prompt, VIRTUAL_ENV, and the face" ;;
@@ -409,6 +413,11 @@ assert len(rows) == 1, rows
 assert rows[0]["cmd"] == "echo station-fish-marker" and rows[0]["output"] == "station-fish-marker"
 assert rows[0]["shell"] == "fish" and rows[0]["exit"] == 0
 PYEOF
+else
+  skip "S8g the final fish itself carries the (env) prompt, VIRTUAL_ENV, and the face (no fish binary)"
+  skip "S8h the fish capture session finalizes on capture off (no fish binary)"
+  skip "S8i the fish capture dataset holds the marker command and its output (no fish binary)"
+fi
 
 # S8j/S8k - the bash capture outcome through the station's own
 # produced rc (not the face typed by hand): the marker command
@@ -463,10 +472,18 @@ AFTER=$(snap_home)
 eq "S8n refused capture launches change nothing" "$AFTER" "$BEFORE"
 OUT=$(post /shell '{"shell":"/bin/true"}')
 has "S8o a shell choice that was not detected is refused" "$OUT" '"exit": 1'
-OUT=$(post /shell '{"shell":"/usr/bin/fish"}')
-has "S8p the fish choice is accepted" "$OUT" '"exit": 0'
-CFGVAL=$(python3 -c "import json,os; print(json.load(open(os.path.join(os.environ['NEXUSHELL_HOME'],'config.json'))).get('station_shell',''))")
-eq "S8q the choice persists in config.json" "$CFGVAL" "/usr/bin/fish"
+# The station offers only shells listed in /etc/shells that exist;
+# the fish choice is checked with fish's own listed path.
+FISHLISTED=$(grep -E '^/[^#]*/fish$' /etc/shells 2>/dev/null | while read -r p; do [ -x "$p" ] && echo "$p" && break; done)
+if [ -n "$FISHLISTED" ]; then
+  OUT=$(post /shell "{\"shell\":\"$FISHLISTED\"}")
+  has "S8p the fish choice is accepted" "$OUT" '"exit": 0'
+  CFGVAL=$(python3 -c "import json,os; print(json.load(open(os.path.join(os.environ['NEXUSHELL_HOME'],'config.json'))).get('station_shell',''))")
+  eq "S8q the choice persists in config.json" "$CFGVAL" "$FISHLISTED"
+else
+  skip "S8p the fish choice is accepted (no fish in /etc/shells)"
+  skip "S8q the choice persists in config.json (no fish in /etc/shells)"
+fi
 OUT=$(post /shell '{"shell":"/bin/sh"}')
 has "S8r a faceless shell can be chosen" "$OUT" '"exit": 0'
 OUT=$(post /launch '{"env":"fixture-env"}')
