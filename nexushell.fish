@@ -187,12 +187,23 @@ function _nexus_card
     echo "Every command is listed in COMMANDS.md."
 end
 
+# fish reads $XDG_CONFIG_HOME/fish/config.fish when XDG_CONFIG_HOME
+# is set, and ~/.config/fish/config.fish otherwise - the block goes
+# where fish will actually read it.
+function _nexus_fish_config_path
+    if set -q XDG_CONFIG_HOME; and test -n "$XDG_CONFIG_HOME"
+        echo "$XDG_CONFIG_HOME/fish/config.fish"
+    else
+        echo "$HOME/.config/fish/config.fish"
+    end
+end
+
 # Activate / End Task for the ~/.config/fish/config.fish block - the
 # same stamped lifecycle pattern as the bash face: timestamped backup
 # first; End Task removes only the marked block and FAILS STOPPED if
 # the block is missing, duplicated, or malformed.
 function nexus_on
-    set -l rc "$HOME/.config/fish/config.fish"
+    set -l rc (_nexus_fish_config_path)
     set -l begins 0
     set -l ends 0
     if test -f "$rc"
@@ -231,7 +242,7 @@ function nexus_on
 end
 
 function nexus_off
-    set -l rc "$HOME/.config/fish/config.fish"
+    set -l rc (_nexus_fish_config_path)
     set -l begins 0
     set -l ends 0
     set -l bline ""

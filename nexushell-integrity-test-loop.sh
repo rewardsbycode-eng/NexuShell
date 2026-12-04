@@ -8,7 +8,8 @@
 #     already recorded;
 # (3) the bash face never re-records an old line: not on an empty
 #     Enter, not for a command bash kept out of its history, and
-#     not for the previous session's last command at the first prompt.
+#     not for the previous session's last command at the first prompt;
+# (4) with XDG_CONFIG_HOME set, the fish block goes where fish reads it.
 # fish checks need a fish binary; without one they are NOT RUN.
 SRC="$(cd "$(dirname "$0")" && pwd)"
 T=$(mktemp -d)
@@ -123,6 +124,28 @@ else
            "I7c nothing is remembered in fish private mode" \
            "I7d the secret never reaches fish's history through fish-sync"; do
     skip "$c (no fish or script binary)"
+  done
+fi
+
+# I8 with XDG_CONFIG_HOME set, the fish block goes where fish reads
+# it, and the bash card reads it from there too
+if command -v fish >/dev/null 2>&1; then
+  X8="$T/xdg8"
+  OUT=$(XDG_CONFIG_HOME="$X8" fish -c 'source $NEXUSHELL_HOME/nexushell.fish; nexus_on' 2>&1)
+  eq "I8a fish nexus_on writes \$XDG_CONFIG_HOME/fish/config.fish" "$(grep -c '^# >>> nexushell >>>$' "$X8/fish/config.fish" 2>/dev/null)" "1"
+  [ ! -e "$HOME/.config/fish/config.fish" ] && ok "I8b nothing is written to ~/.config when XDG_CONFIG_HOME is elsewhere" \
+    || bad "I8b nothing is written to ~/.config when XDG_CONFIG_HOME is elsewhere"
+  OUT=$(XDG_CONFIG_HOME="$X8" bash --norc --noprofile -c '. "$NEXUSHELL_HOME/nexushell.bash"; _nexus_card')
+  case "$OUT" in *"The fish face: on"*) ok "I8c the bash card finds the fish face under XDG_CONFIG_HOME" ;;
+    *) bad "I8c the bash card finds the fish face under XDG_CONFIG_HOME" ;; esac
+  OUT=$(XDG_CONFIG_HOME="$X8" fish -c 'source $NEXUSHELL_HOME/nexushell.fish; nexus_off' 2>&1)
+  eq "I8d fish nexus_off removes the block from there" "$(grep -c '^# >>> nexushell >>>$' "$X8/fish/config.fish")" "0"
+else
+  for c in "I8a fish nexus_on writes \$XDG_CONFIG_HOME/fish/config.fish" \
+           "I8b nothing is written to ~/.config when XDG_CONFIG_HOME is elsewhere" \
+           "I8c the bash card finds the fish face under XDG_CONFIG_HOME" \
+           "I8d fish nexus_off removes the block from there"; do
+    skip "$c (no fish binary)"
   done
 fi
 

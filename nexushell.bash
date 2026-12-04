@@ -157,7 +157,7 @@ _nexus_card() {
     else
         echo "  - The Arbiter: available - nexus seal, verify, lock, rollback, audit (no seal yet)"
     fi
-    if grep -q '^# >>> nexushell >>>$' "$HOME/.config/fish/config.fish" 2>/dev/null; then
+    if grep -q '^# >>> nexushell >>>$' "${XDG_CONFIG_HOME:-$HOME/.config}/fish/config.fish" 2>/dev/null; then
         echo "  - The fish face: on - ghost text in fish, fed by the same memory"
     else
         echo "  - The fish face: off - bash NexuShell_Guide.sh switches both faces on"

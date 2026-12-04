@@ -486,7 +486,7 @@ counts taken from the smart readout.
 
 ### `nexushell-integrity-test-loop.sh` — writes that never lose, and privacy kept
 
-20 checks (I1–I7): four shells writing 40 commands each at the same
+24 checks (I1–I8): four shells writing 40 commands each at the same
 moment, every one kept, the header once and every line whole JSON; a
 rewrite keeping the file's mode, leaving no temp files, and writing a
 symlinked book through its link; a damaged last line never swallowing
@@ -495,9 +495,11 @@ recorded, and adding a bash command once over two syncs; the bash face
 not re-recording on an empty Enter, not recording an earlier session's
 command at the first prompt; and, in a real fish through a pty, a
 leading-space command and private mode never remembered and the secret
-never reaching fish's history. The four fish checks are NOT RUN
-without a fish binary.
-**Current result: 20 passed, 0 failed, 0 not run.**
+never reaching fish's history; and, with `XDG_CONFIG_HOME` set, the
+fish block written and removed where fish reads it, and the bash card
+finding it there. The eight fish checks are NOT RUN without a fish
+binary.
+**Current result: 24 passed, 0 failed, 0 not run.**
 
 ---
 

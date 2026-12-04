@@ -108,7 +108,7 @@ The guide (above) can do this for you: if fish is already installed it switches 
 
 1. Copy `nexushell.py`, `nexushell.fish`, and `venv-wizard.fish` into `~/.nexushell/`. (`./install.sh` from the repository copies the fish face in and switches it on.)
 2. `source ~/.nexushell/nexushell.fish`
-3. `nexus_on` — this adds a marked block to your `~/.config/fish/config.fish` (a timestamped backup is taken first).
+3. `nexus_on` — this adds a marked block to your `~/.config/fish/config.fish` — or `$XDG_CONFIG_HOME/fish/config.fish` when that is set (a timestamped backup is taken first).
 4. Open a new shell. Commands you have run — in fish or in bash — appear as fish's own ghost text as you type.
 
 The venv wizard rides in this face too: `venv`, `list`, `venvls`, and `venvrm` work in fish exactly as in bash, and the active environment shows in your prompt as `(name)` — including an environment that was already active when you launched fish from another shell.
@@ -141,8 +141,8 @@ Every part is proven by a test loop in this repository, each run against a throw
 | `nexushell-hardening-test-loop.sh` | seal hashes, owner-only files | 16 |
 | `nexushell-memory-test-loop.sh` | memory books, knowledge, datasets, capture, config | 127 |
 | `nexushell-station-test-loop.sh` | the Configuration Station | 121 |
-| `nexushell-integrity-test-loop.sh` | concurrent writes, atomic rewrites, privacy in both faces | 20 |
+| `nexushell-integrity-test-loop.sh` | concurrent writes, atomic rewrites, privacy in both faces, the XDG fish config | 24 |
 
-Total: 545 checks, all green with fish installed.
+Total: 549 checks, all green with fish installed.
 
 Generous software, with built-in privacy.

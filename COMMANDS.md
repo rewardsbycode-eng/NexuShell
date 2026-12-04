@@ -1121,7 +1121,7 @@ the wrapper stays silent there.
 
 ### `nexus_on`
 
-Activates NexuShell in `~/.config/fish/config.fish`, with the same
+Activates NexuShell in `~/.config/fish/config.fish` (or `$XDG_CONFIG_HOME/fish/config.fish` when that is set — wherever fish reads it), with the same
 lifecycle as bash: timestamped backup first, one marked block:
 
 ```

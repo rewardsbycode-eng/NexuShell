@@ -4,6 +4,9 @@
 #     tampered sealed copy is caught; (2) new memory files are owner-only.
 # Bait cases are the tamper cases; clean cases are the untouched seal.
 SRC="$(cd "$(dirname "$0")" && pwd)"
+# fish reads $XDG_CONFIG_HOME/fish/config.fish when it is set (CI
+# runners set it); this loop's throwaway HOME owns the config.
+unset XDG_CONFIG_HOME
 T=$(mktemp -d)
 export NEXUSHELL_HOME="$T/.nexushell"
 MEM="$NEXUSHELL_HOME/memory.jsonl"

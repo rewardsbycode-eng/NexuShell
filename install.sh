@@ -33,7 +33,7 @@ fi
 # The fish face, the Guide's way minus the questions: switch it on
 # when fish is here; when it is not, say so plainly and name the one
 # command that would install it - install.sh itself installs nothing.
-CONFIG_FISH="$HOME/.config/fish/config.fish"
+CONFIG_FISH="${XDG_CONFIG_HOME:-$HOME/.config}/fish/config.fish"  # where fish reads it
 if command -v fish >/dev/null 2>&1; then
     if [ -f "$CONFIG_FISH" ] && grep -q '^# >>> nexushell >>>$' "$CONFIG_FISH"; then
         echo "install: the fish face is already on - nothing to do."

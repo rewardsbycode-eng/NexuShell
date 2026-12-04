@@ -9,6 +9,9 @@
 # other face's marked block. Without a fish binary the checks are
 # marked NOT RUN, never passed silently.
 SRC="$(cd "$(dirname "$0")" && pwd)"
+# fish reads $XDG_CONFIG_HOME/fish/config.fish when it is set (CI
+# runners set it); this loop's throwaway HOME owns the config.
+unset XDG_CONFIG_HOME
 T=$(mktemp -d)
 FISH=$(command -v fish || true)
 PASS=0; FAIL=0; SKIP=0

@@ -32,6 +32,9 @@
 # the test-only env mirror still works on its own.
 # Nothing here is inferred: every expected value is written out.
 SRC="$(cd "$(dirname "$0")" && pwd)"
+# fish reads $XDG_CONFIG_HOME/fish/config.fish when it is set (CI
+# runners set it); this loop's throwaway HOME owns the config.
+unset XDG_CONFIG_HOME
 T=$(mktemp -d)
 PASS=0; FAIL=0; SKIP=0
 ok()   { PASS=$((PASS+1)); echo "PASS  $1"; }

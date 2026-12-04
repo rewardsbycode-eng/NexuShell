@@ -4,6 +4,9 @@
 # against a throwaway HOME, and that a locked memory refuses to
 # change while reads keep working.
 SRC="$(cd "$(dirname "$0")" && pwd)"
+# fish reads $XDG_CONFIG_HOME/fish/config.fish when it is set (CI
+# runners set it); this loop's throwaway HOME owns the config.
+unset XDG_CONFIG_HOME
 T=$(mktemp -d)
 export NEXUSHELL_HOME="$T/.nexushell"
 MEM="$NEXUSHELL_HOME/memory.jsonl"
