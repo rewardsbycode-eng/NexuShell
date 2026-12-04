@@ -223,7 +223,9 @@ book - distill writes book-format candidates only where you
 point it - and export, import, and stats do not touch books.
 """
 import base64
+import contextlib
 import datetime
+import fcntl
 import getpass
 import hashlib
 import hmac
@@ -432,27 +434,91 @@ def load_entries(path=None):
 
 
 def write_all(entries, path=None, private=True):
-    """Write a memory file. Memory holds the commands the user typed,
-    so a NEW file is created owner-only (0600) and a new folder 0700.
-    An existing file keeps the mode it has. private=False keeps the
-    old behaviour (the umask decides) for files the user chose to share."""
-    path = path or mempath()
+    """Write a memory file, atomically: a temp file in the same
+    folder, then one rename, so a crash or a concurrent reader
+    never sees a half-written file. Memory holds the commands the
+    user typed, so a NEW file is created owner-only (0600) and a
+    new folder 0700. An existing file keeps the mode it has, and a
+    symlinked file is written through its link. private=False keeps
+    the old behaviour (the umask decides) for files the user chose
+    to share."""
+    path = os.path.realpath(path or mempath())
     parent = os.path.dirname(path)
     if parent:
         os.makedirs(parent, mode=0o700 if private else 0o777, exist_ok=True)
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC,
-                 0o600 if private else 0o666)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(json.dumps(HEADER) + "\n")
-        for e in entries:
-            f.write(json.dumps(e) + "\n")
+    try:
+        mode = stat.S_IMODE(os.stat(path).st_mode)
+    except FileNotFoundError:
+        if private:
+            mode = 0o600
+        else:
+            umask = os.umask(0)
+            os.umask(umask)
+            mode = 0o666 & ~umask
+    lines = [json.dumps(HEADER)] + [json.dumps(e) for e in entries]
+    fd, tmp = tempfile.mkstemp(dir=parent or ".", prefix=".nx-atomic-")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp, mode)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def write_all_atomic(entries, path):
-    """write_all, atomically: the whole book is replaced in one
-    rename, so a crash never leaves a half-rewritten book."""
-    lines = [json.dumps(HEADER)] + [json.dumps(e) for e in entries]
-    atomic_write(path, "\n".join(lines) + "\n")
+    """Kept for its callers: write_all is atomic itself now."""
+    write_all(entries, path)
+
+
+def append_entry(entry, path=None):
+    """Append one entry to a memory file without rewriting it: one
+    O_APPEND write of one line. A new file gets the header first
+    and is created owner-only. Callers hold memory_lock()."""
+    path = os.path.realpath(path or mempath())
+    parent = os.path.dirname(path)
+    if parent:
+        os.makedirs(parent, mode=0o700, exist_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+    try:
+        size = os.fstat(fd).st_size
+        data = ""
+        if size == 0:
+            data = json.dumps(HEADER) + "\n"
+        else:
+            with open(path, "rb") as r:
+                r.seek(-1, os.SEEK_END)
+                if r.read(1) != b"\n":
+                    data = "\n"  # a damaged last line stays its own line
+        data += json.dumps(entry) + "\n"
+        os.write(fd, data.encode("utf-8"))
+    finally:
+        os.close(fd)
+
+
+@contextlib.contextmanager
+def memory_lock():
+    """Hold the active book's write lock. Every change to a memory
+    book happens under it, so two shells writing at once never
+    lose each other's commands. The lock files live in
+    <home>/locks/ (one per book) and are only lock files: empty,
+    safe to delete while nothing runs."""
+    folder = os.path.join(home(), "locks")
+    os.makedirs(home(), mode=0o700, exist_ok=True)
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    fd = os.open(os.path.join(folder, active_book() + ".lock"),
+                 os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
 
 
 def arbdir():
@@ -521,6 +587,11 @@ def cmd_remember(cmd_text, cwd, shell=None, exit_code=None):
         print("remember: refused - the memory is locked (nexus unlock first)",
               file=sys.stderr)
         return 1
+    with memory_lock():
+        return _remember_locked(cmd_text, cwd, shell, exit_code)
+
+
+def _remember_locked(cmd_text, cwd, shell, exit_code):
     if shell not in SHELLS:
         shell = None
     try:
@@ -545,8 +616,7 @@ def cmd_remember(cmd_text, cwd, shell=None, exit_code=None):
                 and old["label"]:
             entry["label"] = old["label"]
             break
-    entries.append(entry)
-    write_all(entries)
+    append_entry(entry)
     return 0
 
 
@@ -675,9 +745,10 @@ def cmd_forget(cmd_text):
     if active_book() == MAIN_BOOK:
         print(f"forget: refused - {MAIN_PROTECTED}", file=sys.stderr)
         return 1
-    entries = load_entries()
-    kept = [e for e in entries if e["cmd"] != cmd_text]
-    write_all(kept)
+    with memory_lock():
+        entries = load_entries()
+        kept = [e for e in entries if e["cmd"] != cmd_text]
+        write_all(kept)
     print(f"forgot {len(entries) - len(kept)} entr(ies)")
     return 0
 
@@ -694,17 +765,19 @@ def cmd_import(path):
     if active_book() == MAIN_BOOK:
         print(f"import: refused - {MAIN_PROTECTED}", file=sys.stderr)
         return 1
-    mine = load_entries()
-    seen = {(e["cmd"], e.get("cwd"), e.get("ts")) for e in mine}
-    added = 0
-    for e in load_entries(path):
-        key = (e["cmd"], e.get("cwd"), e.get("ts"))
-        if key not in seen:
-            mine.append(e)
-            seen.add(key)
-            added += 1
-    mine.sort(key=lambda e: e.get("ts", 0))
-    write_all(mine)
+    incoming = load_entries(path)
+    with memory_lock():
+        mine = load_entries()
+        seen = {(e["cmd"], e.get("cwd"), e.get("ts")) for e in mine}
+        added = 0
+        for e in incoming:
+            key = (e["cmd"], e.get("cwd"), e.get("ts"))
+            if key not in seen:
+                mine.append(e)
+                seen.add(key)
+                added += 1
+        mine.sort(key=lambda e: e.get("ts", 0))
+        write_all(mine)
     print(f"imported {added} new entries ({len(mine)} total) "
           f"into memory book \"{active_book()}\"")
     return 0
@@ -764,9 +837,15 @@ def cmd_fish_sync(path):
     case, since the sync runs when a fish shell starts."""
     existing = load_fish_history(path)
     have = {(e["cmd"], e["ts"]) for e in existing}
+    in_fish = {e["cmd"] for e in existing}
     fresh = []
     for e in load_entries():
         key = (e["cmd"], e.get("ts", 0))
+        # A command remembered FROM fish is already in fish's own
+        # history, stamped by fish a moment earlier (when it began,
+        # not when it ended) - re-adding it would duplicate it.
+        if e.get("shell") == "fish" and e["cmd"] in in_fish:
+            continue
         if key not in have:
             have.add(key)
             fresh.append({"cmd": e["cmd"], "ts": e.get("ts", 0)})
@@ -893,12 +972,17 @@ def cmd_rollback():
         audit("rollback", "refused: seal tampered")
         return 1
     # Never destroy on the way back: keep the current state first.
-    if os.path.exists(mempath()):
-        shutil.copyfile(mempath(), os.path.join(arbdir(), "pre-rollback-memory.jsonl"))
-        os.chmod(os.path.join(arbdir(), "pre-rollback-memory.jsonl"), 0o600)
-    else:
-        write_all([], os.path.join(arbdir(), "pre-rollback-memory.jsonl"))
-    shutil.copyfile(sealpath(), mempath())
+    with memory_lock():
+        if os.path.exists(mempath()):
+            shutil.copyfile(mempath(), os.path.join(arbdir(), "pre-rollback-memory.jsonl"))
+            os.chmod(os.path.join(arbdir(), "pre-rollback-memory.jsonl"), 0o600)
+        else:
+            write_all([], os.path.join(arbdir(), "pre-rollback-memory.jsonl"))
+        with open(sealpath(), "r", encoding="utf-8") as f:
+            sealed_text = f.read()
+        target = os.path.realpath(mempath())
+        atomic_write(target, sealed_text)
+        os.chmod(target, 0o600)
     audit("rollback", f"rolled back to the seal ({len(sealed)} entries)")
     print(f"rolled back to the seal ({len(sealed)} entries); "
           "previous state kept as pre-rollback-memory.jsonl")
@@ -1273,14 +1357,15 @@ def cmd_tag(cmd_text, label):
     if active_book() == MAIN_BOOK:
         print(f"tag: refused - {MAIN_PROTECTED}", file=sys.stderr)
         return 1
-    entries = load_entries()
-    n = 0
-    for e in entries:
-        if e["cmd"] == cmd_text:
-            e["label"] = label
-            n += 1
-    if n:
-        write_all_atomic(entries, mempath())
+    with memory_lock():
+        entries = load_entries()
+        n = 0
+        for e in entries:
+            if e["cmd"] == cmd_text:
+                e["label"] = label
+                n += 1
+        if n:
+            write_all(entries)
     print(f"tagged {n} entr(ies) as \"{label}\" "
           f"in memory book \"{active_book()}\"")
     return 0

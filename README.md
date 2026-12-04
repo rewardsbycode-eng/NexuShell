@@ -9,10 +9,15 @@ A smart shell layer that remembers what you type and shows it back — with your
 - **Remembers.** Every command you run is remembered, along with the folder you ran it in and the shell you ran it in.
 - **Shows it back.** Start typing a command and press **Alt+g**: the line completes from your own memory. Commands from the folder you are standing in rank first.
 - **Manages your venvs.** The venv wizard rides in the same activation: `venv <name>` creates or activates an environment, `list` shows them numbered — pick one and you are in it. `venvls` lists, `venvrm <name>` removes.
+- **Keeps a memory per project.** Memory books (`nexus memory-book new|use|list|delete`) give each project its own memory, with its own seal and lock.
+- **Turns the memory into knowledge.** `nexus knowledge` distills it by folder, label, and known procedure; `nexus tag` labels a command; `nexus distill` writes a folder's procedures as a project-book candidate; `nexus dataset` exports a project as training-ready JSONL with secrets scrubbed.
+- **Captures sessions, on purpose.** `nexus capture on "<name>"` records a session's commands *with* their output and exit code into a dataset; `nexus capture off` ends it.
+- **Has a local web page.** `nexus station` opens the Configuration Station — the same engine behind buttons, on 127.0.0.1 only, guarded by a one-time token and an optional password.
+- **Checks itself.** `nexus circuit` runs the launch self-check; `nexus debug report|on|off|tail` is the built-in doctor; `nexus help` teaches the whole tool.
 
 ## The memory is yours
 
-Everything NexuShell knows lives in one plain file: `~/.nexushell/memory.jsonl`. Read it, copy it, back it up — it is yours. `nexus export <path>` writes the whole memory to one file; `nexus import <path>` brings it back, and older files keep working. Nothing is sent anywhere. There is no telemetry, no account, no server.
+Everything NexuShell knows lives in one plain file: `~/.nexushell/memory.jsonl` (plus one file per memory book in `~/.nexushell/books/`). Read it, copy it, back it up — it is yours. `nexus export <path>` writes the whole memory to one file; `nexus import <path>` brings it back, and older files keep working. Nothing is sent anywhere. There is no telemetry, no account, no server.
 
 ## Project books
 
@@ -71,7 +76,15 @@ Or by hand:
 
 Or the quiet way: `./install.sh` copies the files in and activates both faces for you, without the guide's questions — if fish is installed, its face is switched on too; if it is not, install.sh says so plainly and prints the one command that would install fish, but never installs anything itself. `./uninstall.sh` ends the activation, deletes nothing, and tells you plainly what remains.
 
+## Writing safely, keeping private what you keep private
+
+- **No lost commands.** Each command is appended as one line under a per-book write lock, so several open terminals never overwrite each other. Whole-file rewrites (`forget`, `import`, `tag`) are atomic: a temp file, then one rename, so a crash never leaves a half-written memory.
+- **Your shell's privacy rules hold.** In bash, a command your history settings keep out (`HISTCONTROL=ignorespace`, `HISTIGNORE`) is not remembered. In fish, a command that starts with a space is not remembered, and nothing is remembered in `fish --private`.
+- **The memory is plain text.** It holds what you typed, secrets included if you typed them. It is created owner-only (0600), and `nexus dataset` scrubs secrets before export — but the memory file itself is not scrubbed. Start a secret-bearing command with a space (with `ignorespace` set in bash) to keep it out.
+
 ## Commands
+
+The full reference, every command and every flag, is [COMMANDS.md](COMMANDS.md); what each file is and does is [COMPONENTS.md](COMPONENTS.md). The everyday ones:
 
 - `nexus suggest "<prefix>" "$PWD"` — print the best matches from memory
 - `nexus forget "<exact command>"` — remove a command from memory
@@ -80,6 +93,13 @@ Or the quiet way: `./install.sh` copies the files in and activates both faces fo
 - `nexus smart` — the learning, shown: per-shell counts, top commands per shell, top folders
 - `nexus form "<line>" fish|bash` — the line's fixed form in the other shell, or a plain refusal
 - `nexus fish-sync <path>` — merge the memory into a fish history file (the fish face runs this for you when it loads)
+- `nexus memory-book list|new|use|delete` — one memory per project
+- `nexus knowledge` / `nexus tag "<cmd>" "<label>"` / `nexus distill "<folder>" "<path>"` / `nexus dataset "<folder-or-book>" "<path>"` — the memory, distilled and exported
+- `nexus capture on "<name>"` / `off` / `status` — training capture
+- `nexus station` / `nexus station-password` — the Configuration Station
+- `nexus config` / `nexus config get|set` — the settings in `~/.nexushell/config.json`
+- `nexus circuit` — the launch self-check; `nexus debug report|on|off|status|tail|clear` — the doctor
+- `nexus help` — the whole tool, taught
 - `nexus_off` — remove the `~/.bashrc` block (backup first; it refuses if the block looks wrong). Your memory file stays — deleting it is your hand only.
 
 ## Install (fish)
@@ -88,7 +108,7 @@ The guide (above) can do this for you: if fish is already installed it switches 
 
 1. Copy `nexushell.py`, `nexushell.fish`, and `venv-wizard.fish` into `~/.nexushell/`. (`./install.sh` from the repository copies the fish face in and switches it on.)
 2. `source ~/.nexushell/nexushell.fish`
-3. `nexus_on` — this adds a marked block to your `~/.config/fish/config.fish` (a timestamped backup is taken first).
+3. `nexus_on` — this adds a marked block to your `~/.config/fish/config.fish` — or `$XDG_CONFIG_HOME/fish/config.fish` when that is set (a timestamped backup is taken first).
 4. Open a new shell. Commands you have run — in fish or in bash — appear as fish's own ghost text as you type.
 
 The venv wizard rides in this face too: `venv`, `list`, `venvls`, and `venvrm` work in fish exactly as in bash, and the active environment shows in your prompt as `(name)` — including an environment that was already active when you launched fish from another shell.
@@ -107,6 +127,22 @@ Everything the Arbiter keeps lives in one place: `~/.nexushell/arbiter/` — `se
 
 ## Status
 
-v0 — the first public release. Every part is proven by a test loop in this repository, run green in two environments (the builder's sandbox and the author's own machine): the engine and the bash layer by `nexushell-v0-test-loop.sh` (25 checks), the fish face by `nexushell-fish-test-loop.sh` (25 checks, against a real fish), and the Arbiter by `nexushell-arbiter-test-loop.sh` (34 checks). Project books, the activation card, and the install/uninstall scripts are proven by a fourth loop, `nexushell-phases-test-loop.sh` (53 checks). The guided setup is proven by a fifth loop, `nexushell-guide-test-loop.sh` (29 checks). The fish port of the venv wizard and the activation card in both faces are proven by a sixth loop, `nexushell-fish-wizard-test-loop.sh` (29 checks). The Smart Mechanism — shell-tagged learning by both faces, the shell-aware ranking on fixed fixtures, the `nexus smart` readout, and every `nexus form` rule and refusal — is proven by a seventh loop, `nexushell-smart-test-loop.sh` (56 checks).
+Every part is proven by a test loop in this repository, each run against a throwaway HOME. GitHub Actions runs all eleven on every push and pull request, on Ubuntu with fish installed. Run any one by hand with `bash <loop>`; checks that need fish are marked NOT RUN without it, never passed silently.
+
+| Loop | What it proves | Checks |
+|---|---|---|
+| `nexushell-v0-test-loop.sh` | the engine and the bash face | 25 |
+| `nexushell-fish-test-loop.sh` | fish-sync and the fish face, in a real fish | 25 |
+| `nexushell-arbiter-test-loop.sh` | seal, verify, lock, unlock, rollback, audit | 34 |
+| `nexushell-phases-test-loop.sh` | project books, the activation card, install/uninstall | 53 |
+| `nexushell-guide-test-loop.sh` | the guided setup | 39 |
+| `nexushell-fish-wizard-test-loop.sh` | the fish venv wizard and the card in both faces | 29 |
+| `nexushell-smart-test-loop.sh` | the Smart Mechanism: tagging, ranking, `smart`, `form` | 56 |
+| `nexushell-hardening-test-loop.sh` | seal hashes, owner-only files | 16 |
+| `nexushell-memory-test-loop.sh` | memory books, knowledge, datasets, capture, config | 127 |
+| `nexushell-station-test-loop.sh` | the Configuration Station | 121 |
+| `nexushell-integrity-test-loop.sh` | concurrent writes, atomic rewrites, privacy in both faces, the XDG fish config | 24 |
+
+Total: 549 checks, all green with fish installed.
 
 Generous software, with built-in privacy.

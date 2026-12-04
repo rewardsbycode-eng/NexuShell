@@ -883,7 +883,10 @@ offer what NexuShell remembers. The fish face runs this for you when it
 loads; you rarely type it yourself. It syncs the **active memory book**
 and its summary line says which book it synced. It is **append-only**: entries already
 in the file are never deleted, edited, or reordered, and a memory entry is
-added only if that command with that timestamp is not already there. New
+added only if that command with that timestamp is not already there. A
+command remembered *from fish* is skipped when fish's history already
+holds it: fish recorded it itself, stamped when it began, while the
+memory stamps it when it ended — re-adding it would duplicate it. New
 entries are appended oldest first. Commands are escaped the way fish
 writes them (a backslash is doubled; a newline becomes `\n`). The file —
 and its folders — are created if they do not exist.
@@ -1082,6 +1085,13 @@ Your own housekeeping is not remembered: empty lines, anything starting
 with `nexus` or `_nexus`, and the venv wizard's own commands — `venv`,
 `venvls`, `venvrm`, `list`, and `deactivate`.
 
+The recorder reads the newest line of your history, and remembers it
+only when that line is new since the last prompt. So an empty Enter
+never re-records the previous command, a command bash itself kept out
+of its history (`HISTCONTROL=ignorespace`, `HISTIGNORE`) is never
+remembered, and the first prompt of a new shell never records the last
+command of an earlier session.
+
 ---
 
 ## The fish face
@@ -1111,7 +1121,7 @@ the wrapper stays silent there.
 
 ### `nexus_on`
 
-Activates NexuShell in `~/.config/fish/config.fish`, with the same
+Activates NexuShell in `~/.config/fish/config.fish` (or `$XDG_CONFIG_HOME/fish/config.fish` when that is set — wherever fish reads it), with the same
 lifecycle as bash: timestamped backup first, one marked block:
 
 ```
@@ -1139,7 +1149,13 @@ your hand only.
 
 ### What the fish recorder skips
 
-Empty commands, and anything starting with `nexus` or `_nexus`.
+Empty commands, anything starting with `nexus` or `_nexus`, and the
+venv wizard's own commands — `venv`, `venvls`, `venvrm`, `list`, and
+`deactivate` — exactly as in bash.
+
+fish's privacy is honoured: a command that starts with a space (which
+fish itself keeps out of its history) is never remembered, and while
+fish runs in private mode (`fish --private`) nothing is remembered.
 
 ---
 

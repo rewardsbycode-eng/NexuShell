@@ -1,0 +1,31 @@
+name: test loops
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  loops:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        loop:
+          - nexushell-v0-test-loop.sh
+          - nexushell-fish-test-loop.sh
+          - nexushell-arbiter-test-loop.sh
+          - nexushell-phases-test-loop.sh
+          - nexushell-guide-test-loop.sh
+          - nexushell-fish-wizard-test-loop.sh
+          - nexushell-smart-test-loop.sh
+          - nexushell-hardening-test-loop.sh
+          - nexushell-memory-test-loop.sh
+          - nexushell-station-test-loop.sh
+          - nexushell-integrity-test-loop.sh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install fish
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fish
+      - name: Run ${{ matrix.loop }}
+        run: bash "${{ matrix.loop }}"

@@ -39,7 +39,7 @@ _nexus_capture_prompt() {
     local _e=$?
     printf '\n@@NXCAP@@ exit=%s cwd=%s @@\n' "$_e" "$PWD"
     ( exit "$_e" )
-    _nexus_remember
+    _nexus_prompt_hook
 }
 
 _nexus_capture() {
@@ -83,8 +83,18 @@ _nexus_capture() {
 
 _nexus_remember() {
     local _exit=$?
-    local _cmd
-    _cmd=$(history 1 | sed -e 's/^ *[0-9]\{1,\} *//')
+    local _line _cmd
+    _line=$(history 1)
+    # The same history line as last time means no new command ran:
+    # an empty Enter, or a command bash itself kept out of history
+    # (HISTCONTROL=ignorespace, HISTIGNORE). Remembering it again
+    # would re-record the previous command with the wrong folder
+    # and the wrong exit code.
+    if [ -n "${_NEXUS_LAST_HIST+x}" ] && [ "$_line" = "$_NEXUS_LAST_HIST" ]; then
+        return 0
+    fi
+    _NEXUS_LAST_HIST="$_line"
+    _cmd=$(printf '%s\n' "$_line" | sed -e 's/^ *[0-9]\{1,\} *//')
     case "$_cmd" in
         ""|nexus*|_nexus*) return 0 ;;
         venv|venv\ *|venvls|venvls\ *|venvrm|venvrm\ *|list|deactivate) return 0 ;;
@@ -92,9 +102,24 @@ _nexus_remember() {
     python3 "$_NEXUS_PY" remember "$_cmd" "$PWD" "bash" "$_exit" >/dev/null 2>&1
 }
 
+# The prompt hook. Bash loads the history file AFTER ~/.bashrc, so
+# at the first prompt `history 1` is the last command of an earlier
+# session - not something this shell ran. The first prompt only
+# takes that line as the starting point; every later prompt
+# remembers.
+_nexus_prompt_hook() {
+    local _e=$?
+    if [ -z "${_NEXUS_LAST_HIST+x}" ]; then
+        _NEXUS_LAST_HIST=$(history 1)
+        return 0
+    fi
+    ( exit "$_e" )
+    _nexus_remember
+}
+
 case ";${PROMPT_COMMAND:-};" in
-    *";_nexus_remember;"*) : ;;
-    *) PROMPT_COMMAND="_nexus_remember${PROMPT_COMMAND:+;$PROMPT_COMMAND}" ;;
+    *";_nexus_prompt_hook;"*) : ;;
+    *) PROMPT_COMMAND="_nexus_prompt_hook${PROMPT_COMMAND:+;$PROMPT_COMMAND}" ;;
 esac
 
 _nexus_accept() {
@@ -132,7 +157,7 @@ _nexus_card() {
     else
         echo "  - The Arbiter: available - nexus seal, verify, lock, rollback, audit (no seal yet)"
     fi
-    if grep -q '^# >>> nexushell >>>$' "$HOME/.config/fish/config.fish" 2>/dev/null; then
+    if grep -q '^# >>> nexushell >>>$' "${XDG_CONFIG_HOME:-$HOME/.config}/fish/config.fish" 2>/dev/null; then
         echo "  - The fish face: on - ghost text in fish, fed by the same memory"
     else
         echo "  - The fish face: off - bash NexuShell_Guide.sh switches both faces on"

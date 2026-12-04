@@ -5,6 +5,9 @@
 # HOMEs. Fish checks run against a real fish binary when one is on
 # PATH; without one they are marked NOT RUN, never passed silently.
 SRC="$(cd "$(dirname "$0")" && pwd)"
+# fish reads $XDG_CONFIG_HOME/fish/config.fish when it is set (CI
+# runners set it); this loop's throwaway HOME owns the config.
+unset XDG_CONFIG_HOME
 T=$(mktemp -d)
 export NEXUSHELL_HOME="$T/.nexushell"
 py() { python3 "$SRC/nexushell.py" "$@"; }

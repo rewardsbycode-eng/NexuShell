@@ -13,7 +13,7 @@
 
 SRC="$(cd "$(dirname "$0")" && pwd)"
 DEST="${NEXUSHELL_HOME:-$HOME/.nexushell}"
-CONFIG_FISH="$HOME/.config/fish/config.fish"
+CONFIG_FISH="${XDG_CONFIG_HOME:-$HOME/.config}/fish/config.fish"  # where fish reads it
 
 say() { printf '%s\n' "$*"; }
 

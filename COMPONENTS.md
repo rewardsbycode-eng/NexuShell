@@ -81,9 +81,20 @@ not parse, and parsed lines that are not objects with a `cmd`. A damaged
 line never breaks the memory, and older files keep working — the header
 line itself is skipped by the same rule.
 
+**How it is written.** Remembering a command appends one line — the
+file is never rewritten for it. Every change to a memory book
+(remember, forget, import, tag, rollback) happens under that book's
+write lock, a file in `$NEXUSHELL_HOME/locks/`, so shells writing at
+the same moment never lose each other's commands. Whole-file rewrites
+(forget, import, tag) go to a temp file in the same folder and replace
+the book in one rename: a crash or a reader at the wrong moment never
+sees a half-written file. A rewrite keeps the file's mode, and a
+symlinked book is written through its link. The files in `locks/` are
+empty lock files, safe to delete while nothing runs.
+
 **Where it lives.** `$NEXUSHELL_HOME/memory.jsonl` — by default
 `~/.nexushell/memory.jsonl`. While the memory is locked, the Arbiter
-also sets this file read-only (mode 0444; 0644 when unlocked).
+also sets this file read-only (mode 0444; 0600 when unlocked).
 
 **How it is proven.** The v0 loop writes a non-JSON line into the file
 and shows suggestions still answering (T6), and shows consecutive
@@ -358,7 +369,11 @@ marked block.
 
 ## The test loops
 
-Six loops, all in this repository, each run against a throwaway HOME.
+Eleven loops, all in this repository, each run against a throwaway HOME
+(the sections below describe the first seven; the hardening, memory,
+station, and integrity loops carry their own headers). GitHub Actions
+runs all eleven, with fish installed, on every push and pull request
+(`.github/workflows/test-loops.yml`).
 None of them claims the live-terminal feel; that is proven at install,
 on the machine.
 
@@ -468,6 +483,23 @@ run proving the both-shells step — both faces' states stated, the
 travel teaching present, and the finale's per-shell learning
 counts taken from the smart readout.
 **Current result: 56 passed, 0 failed, 0 not run.**
+
+### `nexushell-integrity-test-loop.sh` — writes that never lose, and privacy kept
+
+24 checks (I1–I8): four shells writing 40 commands each at the same
+moment, every one kept, the header once and every line whole JSON; a
+rewrite keeping the file's mode, leaving no temp files, and writing a
+symlinked book through its link; a damaged last line never swallowing
+the next entry; fish-sync not duplicating a command fish already
+recorded, and adding a bash command once over two syncs; the bash face
+not re-recording on an empty Enter, not recording an earlier session's
+command at the first prompt; and, in a real fish through a pty, a
+leading-space command and private mode never remembered and the secret
+never reaching fish's history; and, with `XDG_CONFIG_HOME` set, the
+fish block written and removed where fish reads it, and the bash card
+finding it there. The eight fish checks are NOT RUN without a fish
+binary.
+**Current result: 24 passed, 0 failed, 0 not run.**
 
 ---
 
