@@ -222,23 +222,42 @@ the memory: the engine reads it and never writes a project's own
 book - distill writes book-format candidates only where you
 point it - and export, import, and stats do not touch books.
 """
-import base64
 import contextlib
-import datetime
 import fcntl
-import getpass
-import hashlib
-import hmac
 import json
+import marshal
 import os
-import platform
 import re
-import shutil
 import stat
-import subprocess
 import sys
-import tempfile
 import time
+import zlib
+
+
+class _LazyModule:
+    """A standard-library module imported on first use. The faces
+    call the engine on every prompt and every suggestion, so the
+    modules only the rarer commands need are not paid for there."""
+
+    def __init__(self, name):
+        self._name = name
+        self._mod = None
+
+    def __getattr__(self, attr):
+        if self._mod is None:
+            self._mod = __import__(self._name)
+        return getattr(self._mod, attr)
+
+
+base64 = _LazyModule("base64")
+datetime = _LazyModule("datetime")
+getpass = _LazyModule("getpass")
+hashlib = _LazyModule("hashlib")
+hmac = _LazyModule("hmac")
+platform = _LazyModule("platform")
+shutil = _LazyModule("shutil")
+subprocess = _LazyModule("subprocess")
+tempfile = _LazyModule("tempfile")
 from collections import Counter
 
 SHELLS = ("bash", "fish")
@@ -591,6 +610,29 @@ def cmd_remember(cmd_text, cwd, shell=None, exit_code=None):
         return _remember_locked(cmd_text, cwd, shell, exit_code)
 
 
+def _last_entry(path):
+    """The last whole entry of a memory file, read from its tail
+    (never the whole file), or None."""
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            f.seek(max(0, size - 65536))
+            tail = f.read()
+    except FileNotFoundError:
+        return None
+    for raw in reversed(tail.split(b"\n")):
+        raw = raw.strip()
+        if not raw:
+            continue
+        try:
+            obj = json.loads(raw.decode("utf-8", "replace"))
+        except ValueError:
+            return None  # a damaged last line: nothing to compare with
+        return obj if isinstance(obj, dict) and "cmd" in obj else None
+    return None
+
+
 def _remember_locked(cmd_text, cwd, shell, exit_code):
     if shell not in SHELLS:
         shell = None
@@ -598,10 +640,10 @@ def _remember_locked(cmd_text, cwd, shell, exit_code):
         exit_code = int(exit_code) if exit_code is not None else None
     except (TypeError, ValueError):
         exit_code = None
-    entries = load_entries()
-    if entries and entries[-1].get("cmd") == cmd_text \
-            and entries[-1].get("cwd") == cwd \
-            and entries[-1].get("shell") == shell:
+    last = _last_entry(mempath())
+    if last is not None and last.get("cmd") == cmd_text \
+            and last.get("cwd") == cwd \
+            and last.get("shell") == shell:
         return 0  # consecutive duplicate: already the freshest memory
     entry = {"cmd": cmd_text, "cwd": cwd, "ts": int(time.time())}
     if shell is not None:
@@ -611,11 +653,10 @@ def _remember_locked(cmd_text, cwd, shell, exit_code):
     # A stored label sticks within its book: if this command was
     # tagged here before, the new entry carries the same label, so
     # a tagged command reads under one label everywhere in the book.
-    for old in entries:
-        if old["cmd"] == cmd_text and isinstance(old.get("label"), str) \
-                and old["label"]:
-            entry["label"] = old["label"]
-            break
+    # The suggestion index holds each command's first stored label.
+    known = load_index().get(cmd_text)
+    if known is not None and known[5]:
+        entry["label"] = known[5]
     append_entry(entry)
     return 0
 
@@ -704,14 +745,133 @@ def asking_shell(args):
     return shell, rest
 
 
+# ---------------------------------------------------------------
+# The suggestion index: the counts rank() needs, per command,
+# kept in <home>/cache/<book>.index and brought up to date
+# incrementally. Remembering only ever appends to a memory book,
+# so the index records how far into the file it has read and
+# parses only what was appended since. Any rewrite (forget,
+# import, tag, rollback, an edit by hand) replaces the file, and
+# a new inode or a shorter file rebuilds the index from scratch.
+# The index is a cache: deleting it is always safe, and the order
+# it gives is exactly rank()'s order over the same entries.
+# ---------------------------------------------------------------
+
+INDEX_VERSION = 4
+
+
+def index_path():
+    return os.path.join(home(), "cache", active_book() + ".index")
+
+
+def _index_add(stats, e):
+    c = e["cmd"]
+    s = stats.get(c)
+    if s is None:
+        s = stats[c] = [0, 0, 0, 0, {}, None]  # n, last, bash n, fish n, {cwd: n}, label
+    s[0] += 1
+    ts = e.get("ts", 0)
+    if isinstance(ts, (int, float)) and ts > s[1]:
+        s[1] = ts
+    if e.get("shell") == "bash":
+        s[2] += 1
+    elif e.get("shell") == "fish":
+        s[3] += 1
+    cwd = e.get("cwd")
+    if isinstance(cwd, str):
+        s[4][cwd] = s[4].get(cwd, 0) + 1
+    if s[5] is None and isinstance(e.get("label"), str) and e["label"]:
+        s[5] = e["label"]  # the first stored label, as remember reads it
+
+
+def load_index(path=None):
+    """The suggestion index for a memory book: {cmd: [n, last,
+    bash n, fish n, {cwd: n}]}, up to date with the file."""
+    path = path or mempath()
+    try:
+        st = os.stat(path)
+    except FileNotFoundError:
+        return {}
+    ipath = index_path() if path == mempath() else None
+    stats, off, sig = {}, 0, 0
+    if ipath:
+        try:
+            with open(ipath, "rb") as f:
+                ver, ino, off, sig, stats = marshal.load(f)
+            if ver != INDEX_VERSION or ino != st.st_ino or off > st.st_size:
+                stats, off, sig = {}, 0, 0
+        except (OSError, EOFError, ValueError, TypeError):
+            stats, off, sig = {}, 0, 0
+    with open(path, "rb") as f:
+        # The bytes the index has read must be the ones it read
+        # then: a checksum of them is kept, so an edit in place,
+        # anywhere, rebuilds the index. Reading and checksumming is
+        # cheap; parsing is what the index saves.
+        head = f.read(off)
+        if zlib.crc32(head) != sig:
+            stats, off = {}, 0
+            head = b""
+            f.seek(0)
+        if off == st.st_size:
+            return stats
+        data = f.read()
+    end = data.rfind(b"\n") + 1  # a partial last line waits for its newline
+    for raw in data[:end].split(b"\n"):
+        raw = raw.strip()
+        if not raw:
+            continue
+        try:
+            obj = json.loads(raw.decode("utf-8", "replace"))
+        except ValueError:
+            continue
+        if isinstance(obj, dict) and isinstance(obj.get("cmd"), str):
+            _index_add(stats, obj)
+    off += end
+    if ipath:
+        sig = zlib.crc32(data[:end], zlib.crc32(head))
+        try:
+            os.makedirs(os.path.dirname(ipath), mode=0o700, exist_ok=True)
+            fd, tmp = tempfile.mkstemp(dir=os.path.dirname(ipath), prefix=".nx-index-")
+            with os.fdopen(fd, "wb") as f:
+                marshal.dump((INDEX_VERSION, st.st_ino, off, sig, stats), f)
+            os.replace(tmp, ipath)
+        except OSError:
+            pass  # a cache that cannot be written is only a slower answer
+    return stats
+
+
+def rank_index(prefix, cwd, stats, shell=None):
+    """rank(), over the index: the same keys in the same order -
+    typed in this folder first, then learned in the asking shell,
+    then most often used, then most recent."""
+    col = 2 if shell == "bash" else 3 if shell == "fish" else None
+    hits = []
+    for c, s in stats.items():
+        if not c.startswith(prefix) or c == prefix:
+            continue
+        hits.append(((cwd in s[4]), (col is not None and s[col] > 0),
+                     s[0], s[1], c))
+    hits.sort(key=lambda h: h[:4], reverse=True)
+    return [h[4] for h in hits]
+
+
 def cmd_suggest(args):
     one = "--one" in args
     args = [a for a in args if a != "--one"]
+    limit = 1 if one else 5
+    if "--limit" in args:
+        i = args.index("--limit")
+        try:
+            limit = max(1, min(int(args[i + 1]), 500))
+        except (IndexError, ValueError):
+            print("suggest: --limit takes a number", file=sys.stderr)
+            return 2
+        args = args[:i] + args[i + 2:]
     shell, args = asking_shell(args)
     prefix = args[0] if args else ""
     cwd = args[1] if len(args) > 1 else os.getcwd()
-    entries = load_entries()
-    matches = rank(prefix, cwd, entries, shell)
+    stats = load_index()
+    matches = rank_index(prefix, cwd, stats, shell)
     # Project book: this folder's book commands join the pool as
     # folder-local candidates, in book order, after the commands
     # remembered in this folder and before all others. A command
@@ -720,17 +880,12 @@ def cmd_suggest(args):
     book = [c for c in load_book(cwd)
             if c.startswith(prefix) and c != prefix and c not in matches]
     if book:
-        local = {e["cmd"] for e in entries if e.get("cwd") == cwd}
         cut = 0
         for i, m in enumerate(matches):
-            if m in local:
+            if cwd in stats[m][4]:
                 cut = i + 1
         matches = matches[:cut] + book + matches[cut:]
-    if one:
-        matches = matches[:1]
-    else:
-        matches = matches[:5]
-    for m in matches:
+    for m in matches[:limit]:
         print(m)
     return 0
 

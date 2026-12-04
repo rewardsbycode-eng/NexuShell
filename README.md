@@ -27,16 +27,30 @@ A project can carry its own command book: a plain-text file named `.nexushell-bo
 
 NexuShell works in two shells, and the choice is yours. Everything underneath is the same in both: the same memory file, the same venv wizard, the same project books, the same Arbiter.
 
-- **fish** — suggestions appear *as you type* (the ghost text): start a command and fish offers back what NexuShell remembers, inline, before you finish typing. If you like a shell that talks back while you type, fish is the one.
-- **bash** — the shell that is everywhere, already on nearly every machine you will ever sit at. Press **Alt+g** and the line you are typing completes from your memory.
+- **fish** — suggestions appear *as you type* (the ghost text): start a command and fish offers back what NexuShell remembers, inline, before you finish typing. The ghost text is fish's own, ranked by fish's rules (fish has no way to plug another source into it), and NexuShell keeps it fed: commands remembered in bash, or in another fish, reach an open fish before its next prompt. **Alt+g** fills NexuShell's own ranked pick.
+- **bash** — the shell that is everywhere, already on nearly every machine you will ever sit at. Press **Alt+g** and the line you are typing completes from your memory. **Ctrl+R** opens your memory as a ranked list (through fzf when it is installed, a numbered list when not) and puts the pick on your line; bash's own reverse search moves to **Alt+r**. **Up/Down** search your history by what you have typed, as in fish. `NEXUSHELL_KEYS=off` leaves every key but Alt+g as bash has it.
 
-When NexuShell activates, it shows you an activation card — every feature, with its state on your machine. This is the card (the fish card names the ghost text and the bash face; the bash card names Alt+g and the fish face):
+### Ghost text in bash, with ble.sh
+
+bash's own line editor cannot draw gray text after the cursor. [ble.sh](https://github.com/akinomyoga/ble.sh) — a line editor for bash, installed separately — can, and when it is loaded, NexuShell becomes its first suggestion source: the gray text as you type is NexuShell's ranked pick, and ble.sh's own history and syntax suggestions fill in when NexuShell has none. **Right** or **End** accepts it, **Alt+f** one word. Load ble.sh *before* NexuShell in `~/.bashrc`:
+
+```
+[[ $- == *i* ]] && source ~/.local/share/blesh/ble.sh --noattach   # first line
+# ... the rest of your .bashrc, ending with NexuShell's marked block ...
+[[ ${BLE_VERSION-} ]] && ble-attach                                 # last line
+```
+
+ble.sh changes how bash's line editing feels overall, which is why NexuShell never installs it for you.
+
+When NexuShell activates, it shows you an activation card — every feature, with its state on your machine. This is the card (the fish card names the ghost text and the bash face; the bash card names Alt+g, ghost text through ble.sh, the keys, and the fish face):
 
 ```
 A product of MathSphere Nexus
 NexuShell Activated
   - Memory: on - every command you run is remembered in ~/.nexushell/memory.jsonl
   - Suggestions: Alt+g completes the line you are typing from memory (in fish: ghost text, as you type)
+  - Ghost text: off - bash cannot draw it alone; load ble.sh before this face to turn it on
+  - Keys: Ctrl+R picks from your ranked memory (Alt+r is bash's own search); Up/Down search by what you typed
   - The venv wizard: on - venv, list, venvls, venvrm, in bash and fish alike
   - Project books: available - a folder's .nexushell-book joins its suggestions (nexus book <folder>)
   - The Arbiter: available - nexus seal, verify, lock, rollback, audit (no seal yet)
@@ -76,6 +90,10 @@ Or by hand:
 
 Or the quiet way: `./install.sh` copies the files in and activates both faces for you, without the guide's questions — if fish is installed, its face is switched on too; if it is not, install.sh says so plainly and prints the one command that would install fish, but never installs anything itself. `./uninstall.sh` ends the activation, deletes nothing, and tells you plainly what remains.
 
+## Fast enough to run as you type
+
+Suggestions come from an index of your memory (`~/.nexushell/cache/`), kept up to date by reading only what was appended since the last look; an edit anywhere rebuilds it. The faces call the engine as a module, so Python keeps it compiled. A suggestion takes about 25 ms with a small memory and about 90 ms with 100,000 remembered commands (it was about 60 ms and 400 ms). The index is a cache: deleting it is always safe.
+
 ## Writing safely, keeping private what you keep private
 
 - **No lost commands.** Each command is appended as one line under a per-book write lock, so several open terminals never overwrite each other. Whole-file rewrites (`forget`, `import`, `tag`) are atomic: a temp file, then one rename, so a crash never leaves a half-written memory.
@@ -86,7 +104,7 @@ Or the quiet way: `./install.sh` copies the files in and activates both faces fo
 
 The full reference, every command and every flag, is [COMMANDS.md](COMMANDS.md); what each file is and does is [COMPONENTS.md](COMPONENTS.md). The everyday ones:
 
-- `nexus suggest "<prefix>" "$PWD"` — print the best matches from memory
+- `nexus suggest [--one|--limit N] "<prefix>" "$PWD"` — print the best matches from memory
 - `nexus forget "<exact command>"` — remove a command from memory
 - `nexus export <path>` / `nexus import <path>` — back up / restore the memory
 - `nexus stats` — how much your shell remembers
@@ -127,7 +145,7 @@ Everything the Arbiter keeps lives in one place: `~/.nexushell/arbiter/` — `se
 
 ## Status
 
-Every part is proven by a test loop in this repository, each run against a throwaway HOME. GitHub Actions runs all eleven on every push and pull request, on Ubuntu with fish installed. Run any one by hand with `bash <loop>`; checks that need fish are marked NOT RUN without it, never passed silently.
+Every part is proven by a test loop in this repository, each run against a throwaway HOME. GitHub Actions runs all twelve on every push and pull request, on Ubuntu with fish installed. Run any one by hand with `bash <loop>`; checks that need fish are marked NOT RUN without it, never passed silently.
 
 | Loop | What it proves | Checks |
 |---|---|---|
@@ -142,7 +160,8 @@ Every part is proven by a test loop in this repository, each run against a throw
 | `nexushell-memory-test-loop.sh` | memory books, knowledge, datasets, capture, config | 127 |
 | `nexushell-station-test-loop.sh` | the Configuration Station | 121 |
 | `nexushell-integrity-test-loop.sh` | concurrent writes, atomic rewrites, privacy in both faces, the XDG fish config | 24 |
+| `nexushell-keys-test-loop.sh` | the suggestion index, the bash and fish keys, ghost text through ble.sh, live fish sync | 16 |
 
-Total: 549 checks, all green with fish installed.
+Total: 565 checks, all green with fish installed (the real-ble.sh check runs in CI, which builds ble.sh).
 
 Generous software, with built-in privacy.

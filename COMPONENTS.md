@@ -92,6 +92,11 @@ sees a half-written file. A rewrite keeps the file's mode, and a
 symlinked book is written through its link. The files in `locks/` are
 empty lock files, safe to delete while nothing runs.
 
+**The suggestion index.** `$NEXUSHELL_HOME/cache/<book>.index` holds
+the counts suggestions rank by, read incrementally from the book (see
+`nexus suggest` in COMMANDS.md). It is a cache, rebuilt whenever the
+book was rewritten or edited; deleting it is always safe.
+
 **Where it lives.** `$NEXUSHELL_HOME/memory.jsonl` — by default
 `~/.nexushell/memory.jsonl`. While the memory is locked, the Arbiter
 also sets this file read-only (mode 0444; 0600 when unlocked).
@@ -369,10 +374,10 @@ marked block.
 
 ## The test loops
 
-Eleven loops, all in this repository, each run against a throwaway HOME
+Twelve loops, all in this repository, each run against a throwaway HOME
 (the sections below describe the first seven; the hardening, memory,
-station, and integrity loops carry their own headers). GitHub Actions
-runs all eleven, with fish installed, on every push and pull request
+station, integrity, and keys loops carry their own headers). GitHub Actions
+runs all twelve, with fish installed, on every push and pull request
 (`.github/workflows/test-loops.yml`).
 None of them claims the live-terminal feel; that is proven at install,
 on the machine.
@@ -500,6 +505,23 @@ fish block written and removed where fish reads it, and the bash card
 finding it there. The eight fish checks are NOT RUN without a fish
 binary.
 **Current result: 24 passed, 0 failed, 0 not run.**
+
+### `nexushell-keys-test-loop.sh` — the index, the keys, and ghost text
+
+16 checks (K1–K9): the suggestion index ranking exactly as `rank()`
+over the same entries, through appends and an edit in place;
+`suggest --limit`; in a real bash through a pty, Alt+g filling the
+ranked pick, Ctrl+R's numbered picker putting the pick on the line,
+Up searching history by what was typed, and the bindings read back
+from bash (Ctrl+R, Alt+r, and `NEXUSHELL_KEYS=off`); the ble.sh
+source against a stand-in (first source, added once, the rest of
+NexuShell's pick handed over, stepping aside on no match); a real
+ble.sh's gray suggestion accepted with End (K8, run when
+`NEXUSHELL_TEST_BLESH` names a built ble.sh, as CI does); and, in a
+real fish, Alt+g and a command remembered in bash reaching the open
+fish's history. Checks that need fish or `script` are NOT RUN without
+them.
+**Current result: 15 passed, 0 failed, 1 not run (K8 runs in CI).**
 
 ---
 

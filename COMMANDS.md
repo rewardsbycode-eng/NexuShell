@@ -108,11 +108,11 @@ nexus remember "git status" "$PWD"
   `remember: refused - the memory is locked (nexus unlock first)` to
   stderr and exits 1.
 
-### `nexus suggest [--one] [--shell "<shell>"] "<prefix>" "<folder>"`
+### `nexus suggest [--one | --limit N] [--shell "<shell>"] "<prefix>" "<folder>"`
 
 Prints the best matches from memory — commands that start with the prefix
-(the prefix itself is not a match). Best first, up to 5, or just the top
-one with `--one`. Ranking — fixed, in this order, with no weights or
+(the prefix itself is not a match). Best first, up to 5, just the top
+one with `--one`, or up to N (1–500) with `--limit N`. Ranking — fixed, in this order, with no weights or
 scores: commands typed in the folder you give first, then commands
 learned in the shell you are asking from, then most often used, then
 most recent. The folder argument is optional; without it, the current
@@ -131,6 +131,15 @@ shell key counts nothing and the order is the original one — folder,
 frequency, recency.
 
 The bash face's Alt+g key uses `suggest --one` on the line you are typing.
+
+**The index.** `suggest` reads the counts it ranks by from an index of
+the active memory book, `$NEXUSHELL_HOME/cache/<book>.index`, not from
+the whole memory. The index records how far into the memory file it
+has read and a checksum of those bytes; each `suggest` parses only what
+was appended since. A file replaced by a rewrite, a shorter file, or an
+edit anywhere in what was read rebuilds the index from scratch. Its
+order is exactly the order described above. It is a cache: deleting it
+is always safe.
 
 **Project books.** If the folder you give carries a `.nexushell-book`
 file (one command per line; blank lines and lines starting with `#`
@@ -1079,6 +1088,32 @@ the single best match from memory for that text, in the folder you are
 standing in (`suggest --one`). If there is no match, the line is left as
 it is.
 
+### Ctrl+R, Alt+r, Up and Down
+
+**Ctrl+R** opens your memory as a ranked list — the same order as
+Alt+g — and puts the command you pick on your line (it never runs by
+itself; Enter runs it). With fzf installed, the list is fzf's, filtered
+as you type, starting from what is already on your line; without fzf,
+it is a numbered list of the top 20 matches for what you typed — type a
+number and Enter, or just Enter to cancel. bash's own reverse search
+moves to **Alt+r**. **Up** and **Down** search your history by what you
+have typed so far (readline's `history-search-backward` / `-forward`),
+as fish does; on an empty line they step through history as usual.
+Set `NEXUSHELL_KEYS=off` before the face loads to leave Ctrl+R, Alt+r,
+Up and Down exactly as bash has them; Alt+g stays.
+
+### Ghost text through ble.sh
+
+bash's line editor cannot draw gray text after the cursor. When
+[ble.sh](https://github.com/akinomyoga/ble.sh) is loaded *before* the
+face (`source …/ble.sh --noattach` at the top of `~/.bashrc`,
+`ble-attach` at the end), the face adds NexuShell as ble.sh's first
+suggestion source: as you type, the gray text is `suggest --one` for
+the line, and ble.sh's own history and syntax suggestions take over
+when NexuShell has no match. Right, End, or Ctrl+F accepts it; Alt+f
+accepts one word. Under ble.sh the face leaves Up and Down to ble.sh.
+NexuShell never installs ble.sh.
+
 ### What the bash recorder skips
 
 Your own housekeeping is not remembered: empty lines, anything starting
@@ -1105,6 +1140,15 @@ one quiet `fish-sync` into your fish history file
 (`$XDG_DATA_HOME/fish/fish_history`, or `~/.local/share/fish/fish_history`
 without an XDG home) — so fish's native ghost text can offer anything
 NexuShell has remembered, including commands remembered in other shells.
+
+The sync stays live: before each prompt, when a memory book changed
+since this fish last looked — a command run in bash, or in another fish
+— the face syncs again and runs `history merge`, so those commands are
+ghost text right away, not only at the next fish start. With no change,
+nothing runs. The ghost text itself is fish's: fish ranks it by its own
+rules, and offers no way to plug another source in. **Alt+g** fills the
+line with NexuShell's own ranked pick (`suggest --one`), the same
+answer bash's Alt+g gives.
 
 The venv wizard rides in this face too, from `~/.nexushell/venv-wizard.fish`
 beside the face: `venv` / `list` / `venvls` / `venvrm` work in fish as

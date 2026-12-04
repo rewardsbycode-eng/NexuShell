@@ -23,9 +23,29 @@ jobs:
           - nexushell-memory-test-loop.sh
           - nexushell-station-test-loop.sh
           - nexushell-integrity-test-loop.sh
+          - nexushell-keys-test-loop.sh
     steps:
       - uses: actions/checkout@v4
       - name: Install fish
         run: sudo apt-get update -qq && sudo apt-get install -y -qq fish
       - name: Run ${{ matrix.loop }}
         run: bash "${{ matrix.loop }}"
+
+  # The bash ghost text, against a real ble.sh (pinned commit, built
+  # from source): the keys loop's K8 check runs only here.
+  ble-sh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install fish and gawk
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fish gawk
+      - name: Build ble.sh
+        run: |
+          git clone -q https://github.com/akinomyoga/ble.sh.git "$RUNNER_TEMP/ble.sh"
+          cd "$RUNNER_TEMP/ble.sh"
+          git checkout -q 152942758f567e51fd17bdc7b3783d27b3c476aa
+          git submodule update --init --recursive -q
+          make -s
+      - name: Run the keys loop with ble.sh
+        run: NEXUSHELL_TEST_BLESH="$RUNNER_TEMP/ble.sh/out/ble.sh" bash nexushell-keys-test-loop.sh
