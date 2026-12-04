@@ -96,11 +96,15 @@ if command -v script >/dev/null 2>&1; then
     || bad "K5 Up finds the history line that starts with what was typed"
   # K6 the bindings, read back from bash itself
   B=$(bash --rcfile "$RC" -i -c 'bind -X; bind -p' 2>/dev/null </dev/null)
-  case "$B" in *'"\C-r": "_nexus_pick"'*) ok "K6a Ctrl+R is bound to the picker" ;; *) bad "K6a Ctrl+R is bound to the picker" ;; esac
+  # bash versions print bind -X differently; match the key and the function on one line
+  printf '%s\n' "$B" | grep -F '\C-r' | grep -qF '_nexus_pick' && ok "K6a Ctrl+R is bound to the picker" \
+    || { bad "K6a Ctrl+R is bound to the picker"; printf '%s\n' "$B" | grep -F '_nexus' | sed 's/^/      /'; }
   case "$B" in *'"\M-r": reverse-search-history'*|*'"\er": reverse-search-history'*) ok "K6b Alt+r is bash's own reverse search" ;; *) bad "K6b Alt+r is bash's own reverse search" ;; esac
   B=$(NEXUSHELL_KEYS=off bash --rcfile "$RC" -i -c 'bind -X; bind -p' 2>/dev/null </dev/null)
-  case "$B" in *'"\C-r": "_nexus_pick"'*) bad "K6c NEXUSHELL_KEYS=off leaves Ctrl+R as bash has it" ;; *) ok "K6c NEXUSHELL_KEYS=off leaves Ctrl+R as bash has it" ;; esac
-  case "$B" in *'"\eg": "_nexus_accept"'*) ok "K6d NEXUSHELL_KEYS=off keeps Alt+g" ;; *) bad "K6d NEXUSHELL_KEYS=off keeps Alt+g" ;; esac
+  printf '%s\n' "$B" | grep -F '\C-r' | grep -qF '_nexus_pick' && bad "K6c NEXUSHELL_KEYS=off leaves Ctrl+R as bash has it" \
+    || ok "K6c NEXUSHELL_KEYS=off leaves Ctrl+R as bash has it"
+  printf '%s\n' "$B" | grep -F '\eg' | grep -qF '_nexus_accept' && ok "K6d NEXUSHELL_KEYS=off keeps Alt+g" \
+    || { bad "K6d NEXUSHELL_KEYS=off keeps Alt+g"; printf '%s\n' "$B" | grep -F '_nexus' | sed 's/^/      /'; }
 else
   for c in K3 K4a K4b K5 K6a K6b K6c K6d; do skip "$c bash key checks (no script binary)"; done
 fi
@@ -149,7 +153,10 @@ if command -v fish >/dev/null 2>&1 && command -v script >/dev/null 2>&1; then
    printf 'history search --exact "echo nxkey-from-bash"; echo found-end\r'; sleep 1; printf 'exit\r') \
     | timeout --foreground -k 5 30 script -qc "fish -i" "$T/k9b.ts" >/dev/null 2>&1
   ran "$T/k9b.ts" "echo nxkey-from-bash" && ok "K9b a command remembered in bash reaches the open fish's history" \
-    || bad "K9b a command remembered in bash reaches the open fish's history"
+    || { bad "K9b a command remembered in bash reaches the open fish's history"
+         echo "      fish: $(fish --version 2>&1)"
+         echo "      fish_history has it: $(grep -c 'nxkey-from-bash' "$XDG_DATA_HOME/fish/fish_history" 2>/dev/null)"
+         clean "$T/k9b.ts" | grep -v '^$' | tail -12 | sed 's/^/      /'; }
 else
   skip "K9a fish Alt+g fills NexuShell's ranked pick (no fish or script binary)"
   skip "K9b a command remembered in bash reaches the open fish's history (no fish or script binary)"
