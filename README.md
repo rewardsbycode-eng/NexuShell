@@ -160,8 +160,8 @@ Every part is proven by a test loop in this repository, each run against a throw
 | `nexushell-memory-test-loop.sh` | memory books, knowledge, datasets, capture, config | 127 |
 | `nexushell-station-test-loop.sh` | the Configuration Station | 121 |
 | `nexushell-integrity-test-loop.sh` | concurrent writes, atomic rewrites, privacy in both faces, the XDG fish config | 24 |
-| `nexushell-keys-test-loop.sh` | the suggestion index, the bash and fish keys, ghost text through ble.sh, live fish sync | 16 |
+| `nexushell-keys-test-loop.sh` | the suggestion index, the bash and fish keys, ghost text through ble.sh, live fish sync | 19 |
 
-Total: 565 checks, all green with fish installed (the real-ble.sh check runs in CI, which builds ble.sh).
+Total: 568 checks, all green with fish installed (the real-ble.sh check runs in CI, which builds ble.sh).
 
 Generous software, with built-in privacy.

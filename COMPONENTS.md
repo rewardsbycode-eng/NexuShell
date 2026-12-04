@@ -508,7 +508,7 @@ binary.
 
 ### `nexushell-keys-test-loop.sh` — the index, the keys, and ghost text
 
-16 checks (K1–K9): the suggestion index ranking exactly as `rank()`
+19 checks (K1–K10): the suggestion index ranking exactly as `rank()`
 over the same entries, through appends and an edit in place;
 `suggest --limit`; in a real bash through a pty, Alt+g filling the
 ranked pick, Ctrl+R's numbered picker putting the pick on the line,
@@ -519,9 +519,10 @@ NexuShell's pick handed over, stepping aside on no match); a real
 ble.sh's gray suggestion accepted with End (K8, run when
 `NEXUSHELL_TEST_BLESH` names a built ble.sh, as CI does); and, in a
 real fish, Alt+g and a command remembered in bash reaching the open
-fish's history. Checks that need fish or `script` are NOT RUN without
+fish's history; and `fish-sync --print` (what fish 4.2 and later add
+themselves with `history append`). Checks that need fish or `script` are NOT RUN without
 them.
-**Current result: 15 passed, 0 failed, 1 not run (K8 runs in CI).**
+**Current result: 18 passed, 0 failed, 1 not run here (K8 needs ble.sh); 19/19 in CI.**
 
 ---
 
