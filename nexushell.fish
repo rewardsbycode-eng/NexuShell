@@ -24,6 +24,16 @@
 set -q NEXUSHELL_HOME; or set -gx NEXUSHELL_HOME "$HOME/.nexushell"
 set _NEXUS_PY "$NEXUSHELL_HOME/nexushell.py"
 
+# The quick road, for the calls made at every prompt and every
+# suggestion: the engine is imported as a module, so Python keeps
+# it compiled between runs (a script run directly is recompiled
+# every time), and -S skips the site setup the engine never needs.
+# Same engine, same answers - only faster.
+function _nexus_fast
+    python3 -S -c 'import sys; sys.path.insert(0, sys.argv[1]); import nexushell as n; sys.exit(n.main(["nexushell.py"] + sys.argv[2:]))' \
+        (path dirname -- $_NEXUS_PY) $argv
+end
+
 # This face is fish, so suggestions asked from here are for fish:
 # the engine ranks commands learned in fish first (after folder).
 set -gx NEXUSHELL_SHELL fish
@@ -152,12 +162,76 @@ function _nexus_remember --on-event fish_postexec
         case '' 'nexus*' '_nexus*' venv 'venv *' venvls 'venvls *' venvrm 'venvrm *' list deactivate
             return
     end
-    python3 "$_NEXUS_PY" remember "$_cmd" "$PWD" fish "$_exit" >/dev/null 2>&1
+    # Only this fish's own write is marked as seen: when another
+    # shell had written since the last look, the prompt still syncs.
+    set -l before (_nexus_mem_mtime)
+    _nexus_fast remember "$_cmd" "$PWD" fish "$_exit" >/dev/null 2>&1
+    test "$before" = "$_nexus_mem_seen"; and set -g _nexus_mem_seen (_nexus_mem_mtime)
+end
+
+# The newest change to any memory book, in seconds (0 when none).
+function _nexus_mem_mtime
+    set -l files $NEXUSHELL_HOME/memory.jsonl $NEXUSHELL_HOME/books/*.jsonl
+    set -l newest 0
+    for t in (path mtime -- $files 2>/dev/null)
+        test "$t" -gt "$newest"; and set newest $t
+    end
+    echo $newest
 end
 
 # One quiet sync on load: the memory flows into fish's history, so
 # ghost text can offer anything NexuShell has remembered.
-python3 "$_NEXUS_PY" fish-sync (_nexus_fish_history_path) >/dev/null 2>&1
+_nexus_fast fish-sync (_nexus_fish_history_path) >/dev/null 2>&1
+set -g _nexus_mem_seen (_nexus_mem_mtime)
+
+# And the sync stays live. fish's ghost text comes from fish's own
+# history - fish offers no way to plug another source into it - so
+# NexuShell keeps that history fed: before each prompt, when a
+# memory book changed since this fish last looked (a command run in
+# bash, or in another fish), the new commands are synced in and
+# `history merge` loads them, so they show as ghost text right away
+# instead of at the next fish start. No change, no work.
+# fish 4.2 and later add the commands themselves (`history append`),
+# which is what puts them in this session's ghost text; earlier fish
+# reads them back from the file with `history merge`.
+function _nexus_live_sync --on-event fish_prompt
+    set -l now (_nexus_mem_mtime)
+    test "$now" = "$_nexus_mem_seen"; and return
+    set -g _nexus_mem_seen $now
+    set -l hist (_nexus_fish_history_path)
+    if _nexus_fish_can_append
+        _nexus_fast fish-sync --print $hist 2>/dev/null | while read -lz c
+            history append -- $c
+        end
+        history save 2>/dev/null
+    else
+        _nexus_fast fish-sync $hist >/dev/null 2>&1
+        and history merge 2>/dev/null
+    end
+end
+
+function _nexus_fish_can_append
+    set -l v (string match -r '^(\d+)\.(\d+)' -- $version)
+    test (count $v) -ge 3; or return 1
+    test "$v[2]" -gt 4; or begin; test "$v[2]" -eq 4; and test "$v[3]" -ge 2; end
+end
+
+# Alt+g: fill the line with NexuShell's own ranked pick - this
+# folder first, then fish, then most used, then most recent - the
+# same answer bash's Alt+g gives. fish's ghost text ranks by fish's
+# rules; Alt+g is NexuShell's.
+function _nexus_accept
+    set -l line (commandline | string collect)
+    set -l top (_nexus_fast suggest --one "$line" "$PWD" 2>/dev/null | string collect)
+    if test -n "$top"
+        commandline -r -- $top
+        commandline -C (string length -- $top)
+    end
+end
+if status is-interactive
+    bind \eg _nexus_accept
+    bind -M insert \eg _nexus_accept 2>/dev/null
+end
 
 # The activation card: printed by nexus_on on success. Every bullet
 # is checked on this machine at print time - the other face's state
@@ -167,7 +241,7 @@ function _nexus_card
     echo "A product of MathSphere Nexus"
     echo "NexuShell Activated"
     echo "  - Memory: on - every command you run is remembered in $NEXUSHELL_HOME/memory.jsonl"
-    echo "  - Suggestions: ghost text - commands are offered back as you type"
+    echo "  - Suggestions: ghost text - commands are offered back as you type, kept live from every shell; Alt+g fills NexuShell's ranked pick"
     if functions -q venv
         echo "  - The venv wizard: on - venv, list, venvls, venvrm, in fish and bash alike"
     else

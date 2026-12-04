@@ -12,6 +12,16 @@
 NEXUSHELL_HOME="${NEXUSHELL_HOME:-$HOME/.nexushell}"
 _NEXUS_PY="$NEXUSHELL_HOME/nexushell.py"
 
+# The quick road, for the calls made at every prompt and every
+# suggestion: the engine is imported as a module, so Python keeps
+# it compiled between runs (a script run directly is recompiled
+# every time), and -S skips the site setup the engine never needs.
+# Same engine, same answers - only faster.
+_nexus_fast() {
+    python3 -S -c 'import sys; sys.path.insert(0, sys.argv[1]); import nexushell as n; sys.exit(n.main(["nexushell.py"] + sys.argv[2:]))' \
+        "${_NEXUS_PY%/*}" "$@"
+}
+
 # This face is bash, so suggestions asked from here are for bash:
 # the engine ranks commands learned in bash first (after folder).
 export NEXUSHELL_SHELL="bash"
@@ -99,7 +109,7 @@ _nexus_remember() {
         ""|nexus*|_nexus*) return 0 ;;
         venv|venv\ *|venvls|venvls\ *|venvrm|venvrm\ *|list|deactivate) return 0 ;;
     esac
-    python3 "$_NEXUS_PY" remember "$_cmd" "$PWD" "bash" "$_exit" >/dev/null 2>&1
+    _nexus_fast remember "$_cmd" "$PWD" "bash" "$_exit" >/dev/null 2>&1
 }
 
 # The prompt hook. Bash loads the history file AFTER ~/.bashrc, so
@@ -124,13 +134,101 @@ esac
 
 _nexus_accept() {
     local _top
-    _top=$(python3 "$_NEXUS_PY" suggest --one "$READLINE_LINE" "$PWD" 2>/dev/null)
+    _top=$(_nexus_fast suggest --one "$READLINE_LINE" "$PWD" 2>/dev/null)
     if [ -n "$_top" ]; then
         READLINE_LINE="$_top"
         READLINE_POINT=${#_top}
     fi
 }
 bind -x '"\eg": _nexus_accept' 2>/dev/null
+
+# The picker (Ctrl+R): your memory, ranked by the same rules as
+# Alt+g - this folder first, then this shell, then most used, then
+# most recent - and the pick lands on your command line, never run
+# by itself. With fzf installed the list is fzf's, filtered as you
+# type; without it, a numbered list of the top 20 (Enter cancels).
+# bash's own reverse search stays on Alt+r.
+_nexus_pick() {
+    local _list _choice="" _n _i=0 _line
+    if command -v fzf >/dev/null 2>&1; then
+        _list=$(_nexus_fast suggest --limit 500 "" "$PWD" 2>/dev/null)
+        [ -n "$_list" ] || return 0
+        _choice=$(printf '%s\n' "$_list" | fzf --height 40% --reverse --no-sort \
+            --prompt 'nexus> ' --query "$READLINE_LINE" 2>/dev/tty)
+    else
+        _list=$(_nexus_fast suggest --limit 20 "$READLINE_LINE" "$PWD" 2>/dev/null)
+        if [ -z "$_list" ]; then
+            printf '\nnexus: nothing remembered starts with "%s"\n' "$READLINE_LINE" >/dev/tty
+            return 0
+        fi
+        local -a _items
+        mapfile -t _items <<<"$_list"
+        printf '\n' >/dev/tty
+        for _line in "${_items[@]}"; do
+            _i=$((_i + 1))
+            printf '%3d) %s\n' "$_i" "$_line" >/dev/tty
+        done
+        printf 'pick a number (Enter cancels): ' >/dev/tty
+        # readline holds the terminal raw while a key binding runs;
+        # a plain line read needs it cooked for this one answer.
+        local _tty
+        _tty=$(stty -g </dev/tty 2>/dev/null)
+        stty icanon echo icrnl </dev/tty 2>/dev/null
+        read -r _n </dev/tty
+        [ -n "$_tty" ] && stty "$_tty" </dev/tty 2>/dev/null
+        if [[ $_n =~ ^[0-9]+$ ]] && ((_n >= 1 && _n <= ${#_items[@]})); then
+            _choice=${_items[_n-1]}
+        fi
+    fi
+    if [ -n "$_choice" ]; then
+        READLINE_LINE="$_choice"
+        READLINE_POINT=${#_choice}
+    fi
+}
+
+# The fish-style keys. NEXUSHELL_KEYS=off (set before the face
+# loads) leaves every key as bash has it, except Alt+g.
+if [ "${NEXUSHELL_KEYS:-on}" != "off" ]; then
+    bind -x '"\C-r": _nexus_pick' 2>/dev/null
+    bind '"\er": reverse-search-history' 2>/dev/null
+    # Up and Down search the history by what you have typed so far,
+    # as fish does; on an empty line they step through it as usual.
+    # ble.sh brings its own Up and Down, so they are left to it.
+    if [ -z "${BLE_VERSION-}" ]; then
+        bind '"\e[A": history-search-backward' 2>/dev/null
+        bind '"\e[B": history-search-forward' 2>/dev/null
+        bind '"\eOA": history-search-backward' 2>/dev/null
+        bind '"\eOB": history-search-forward' 2>/dev/null
+    fi
+fi
+
+# Ghost text in bash, through ble.sh. bash's own line editor cannot
+# draw gray text after the cursor; ble.sh (a line editor for bash,
+# https://github.com/akinomyoga/ble.sh) can, and suggests from
+# bash's history as you type. When ble.sh is loaded before this
+# face, NexuShell becomes its FIRST suggestion source, so the gray
+# text is NexuShell's ranked pick; ble.sh's history and syntax
+# suggestions still fill in when NexuShell has none. Accept the
+# whole suggestion with Right (or End), one word with Alt+f. Without
+# ble.sh nothing here runs, and Alt+g is the way.
+function ble/complete/auto-complete/source:nexushell {
+    ((_ble_edit_ind == ${#_ble_edit_str})) || return 1
+    local _text=$_ble_edit_str _cand
+    [[ $_text ]] || return 1
+    _cand=$(_nexus_fast suggest --one "$_text" "$PWD" 2>/dev/null)
+    [[ $_cand == "$_text"?* ]] || return 1
+    ble/complete/auto-complete/enter h 0 "${_cand:${#_text}}" '' "$_cand"
+}
+_nexus_ble_setup() {
+    local _s
+    for _s in "${_ble_complete_auto_source[@]}"; do
+        [[ $_s == nexushell ]] && return 0
+    done
+    _ble_complete_auto_source=(nexushell "${_ble_complete_auto_source[@]}")
+}
+if [ -n "${BLE_VERSION-}" ] && declare -F blehook/eval-after-load >/dev/null 2>&1; then
+    blehook/eval-after-load complete _nexus_ble_setup
+fi
 
 # The venv wizard rides in the same activation - one tool, two jobs.
 if [ -f "$NEXUSHELL_HOME/venv-wizard.sh" ]; then
@@ -146,6 +244,18 @@ _nexus_card() {
     echo "NexuShell Activated"
     echo "  - Memory: on - every command you run is remembered in $NEXUSHELL_HOME/memory.jsonl"
     echo "  - Suggestions: Alt+g completes the line you are typing from memory"
+    if [ -n "${BLE_VERSION-}" ]; then
+        echo "  - Ghost text: on - ble.sh is loaded, and its gray suggestions come from NexuShell first"
+    else
+        echo "  - Ghost text: off - bash cannot draw it alone; load ble.sh before this face to turn it on"
+    fi
+    if [ "${NEXUSHELL_KEYS:-on}" != "off" ]; then
+        if [ -z "${BLE_VERSION-}" ]; then
+            echo "  - Keys: Ctrl+R picks from your ranked memory (Alt+r is bash's own search); Up/Down search by what you typed"
+        else
+            echo "  - Keys: Ctrl+R picks from your ranked memory (Alt+r is bash's own search)"
+        fi
+    fi
     if declare -F venv >/dev/null 2>&1; then
         echo "  - The venv wizard: on - venv, list, venvls, venvrm, in bash and fish alike"
     else
