@@ -13,7 +13,8 @@
 #     suggestion is accepted with End and runs;
 # (4) fish: Alt+g fills the ranked pick, and a command remembered in
 #     bash while fish is open reaches fish's history before the next
-#     prompt, so fish's ghost text can offer it.
+#     prompt, so fish's ghost text can offer it (fish 4.2+ through
+#     `history append`, earlier fish through `history merge`).
 # Checks that need fish, script, or ble.sh are NOT RUN without them.
 SRC="$(cd "$(dirname "$0")" && pwd)"
 unset XDG_CONFIG_HOME
@@ -161,6 +162,16 @@ else
   skip "K9a fish Alt+g fills NexuShell's ranked pick (no fish or script binary)"
   skip "K9b a command remembered in bash reaches the open fish's history (no fish or script binary)"
 fi
+
+# K10 fish-sync --print: what a running fish 4.2+ adds itself
+FH="$T/k10_history"
+printf -- '- cmd: echo nxkey-alpha\n  when: 1\n' > "$FH"
+OUT=$(py fish-sync --print "$FH" | tr '\0' '|')
+case "$OUT" in *"echo nxkey-alpha|"*) ok "K10a an older copy in fish's history does not hide a newer memory entry" ;; *) bad "K10a an older copy in fish's history does not hide a newer memory entry"; echo "      got: $OUT" ;; esac
+eq "K10b --print writes nothing" "$(grep -c 'cmd:' "$FH")" "1"
+printf -- '- cmd: echo nxkey-alpha\n  when: 9999999999\n- cmd: echo nxkey-beta\n  when: 9999999999\n' >> "$FH"
+OUT=$(py fish-sync --print "$FH" | tr '\0' '\n' | grep -c '^echo nxkey-\(alpha\|beta\)$')
+eq "K10c once fish holds them, stamped later, they are not printed again" "$OUT" "0"
 
 echo "----------------------------------------"
 echo "RESULT: $PASS passed, $FAIL failed, $SKIP not run"

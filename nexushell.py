@@ -982,29 +982,50 @@ def load_fish_history(path):
     return entries
 
 
-def cmd_fish_sync(path):
-    """Merge the memory into a fish_history file (Phase 4: the fish
-    face). Append-only: existing entries are never deleted, edited,
-    or reordered; a memory entry is added only if its (cmd, when)
-    pair is not already there. New entries are appended oldest
-    first, so the file stays sorted by when as long as the synced
-    memory is newer than the history already there - the normal
-    case, since the sync runs when a fish shell starts."""
+def fish_sync_fresh(path):
+    """The memory entries fish's history at path does not hold yet,
+    oldest first. Skipped: a (cmd, when) pair already there; a
+    command remembered FROM fish that fish's history holds at all
+    (fish recorded it itself, stamped when it began, not when it
+    ended); and any command fish's history holds stamped at or
+    after the entry's own time (it is already there, newer - as
+    when fish added it itself through `history append`)."""
     existing = load_fish_history(path)
     have = {(e["cmd"], e["ts"]) for e in existing}
-    in_fish = {e["cmd"] for e in existing}
+    newest = {}
+    for e in existing:
+        if e["ts"] > newest.get(e["cmd"], -1):
+            newest[e["cmd"]] = e["ts"]
     fresh = []
     for e in load_entries():
-        key = (e["cmd"], e.get("ts", 0))
-        # A command remembered FROM fish is already in fish's own
-        # history, stamped by fish a moment earlier (when it began,
-        # not when it ended) - re-adding it would duplicate it.
-        if e.get("shell") == "fish" and e["cmd"] in in_fish:
+        ts = e.get("ts", 0)
+        key = (e["cmd"], ts)
+        if e.get("shell") == "fish" and e["cmd"] in newest:
+            continue
+        if newest.get(e["cmd"], -1) >= ts:
             continue
         if key not in have:
             have.add(key)
-            fresh.append({"cmd": e["cmd"], "ts": e.get("ts", 0)})
+            fresh.append({"cmd": e["cmd"], "ts": ts})
     fresh.sort(key=lambda e: e["ts"])
+    return existing, fresh
+
+
+def cmd_fish_sync(path, print_only=False):
+    """Merge the memory into a fish_history file (Phase 4: the fish
+    face). Append-only: existing entries are never deleted, edited,
+    or reordered; only what fish_sync_fresh finds missing is added,
+    oldest first, so the file stays sorted by when as long as the
+    synced memory is newer than the history already there - the
+    normal case, since the sync runs when a fish shell starts.
+    With --print, nothing is written: the missing commands are
+    printed, each ended by a NUL, for a running fish to add to its
+    own history (`history append`, fish 4.2 and later)."""
+    existing, fresh = fish_sync_fresh(path)
+    if print_only:
+        for e in fresh:
+            sys.stdout.write(e["cmd"] + "\0")
+        return 0
     if fresh:
         parent = os.path.dirname(path)
         if parent:
@@ -4107,6 +4128,8 @@ def _dispatch(argv):
         return cmd_import(rest[0])
     if op == "fish-sync" and len(rest) == 1:
         return cmd_fish_sync(rest[0])
+    if op == "fish-sync" and len(rest) == 2 and rest[0] == "--print":
+        return cmd_fish_sync(rest[1], print_only=True)
     if op == "book" and len(rest) == 1:
         return cmd_book(rest[0])
     if op == "stats" and not rest:

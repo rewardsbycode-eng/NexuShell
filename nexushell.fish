@@ -191,12 +191,29 @@ set -g _nexus_mem_seen (_nexus_mem_mtime)
 # bash, or in another fish), the new commands are synced in and
 # `history merge` loads them, so they show as ghost text right away
 # instead of at the next fish start. No change, no work.
+# fish 4.2 and later add the commands themselves (`history append`),
+# which is what puts them in this session's ghost text; earlier fish
+# reads them back from the file with `history merge`.
 function _nexus_live_sync --on-event fish_prompt
     set -l now (_nexus_mem_mtime)
     test "$now" = "$_nexus_mem_seen"; and return
     set -g _nexus_mem_seen $now
-    _nexus_fast fish-sync (_nexus_fish_history_path) >/dev/null 2>&1
-    and history merge 2>/dev/null
+    set -l hist (_nexus_fish_history_path)
+    if _nexus_fish_can_append
+        _nexus_fast fish-sync --print $hist 2>/dev/null | while read -lz c
+            history append -- $c
+        end
+        history save 2>/dev/null
+    else
+        _nexus_fast fish-sync $hist >/dev/null 2>&1
+        and history merge 2>/dev/null
+    end
+end
+
+function _nexus_fish_can_append
+    set -l v (string match -r '^(\d+)\.(\d+)' -- $version)
+    test (count $v) -ge 3; or return 1
+    test "$v[2]" -gt 4; or begin; test "$v[2]" -eq 4; and test "$v[3]" -ge 2; end
 end
 
 # Alt+g: fill the line with NexuShell's own ranked pick - this
