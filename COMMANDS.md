@@ -905,7 +905,12 @@ $ nexus fish-sync ~/.local/share/fish/fish_history
 fish-sync: added 3 entries (128 total) from memory book "main"
 ```
 
-A second run right after adds 0.
+A second run right after adds 0. A command fish's history already holds,
+stamped at or after the memory entry's own time, is not added again.
+
+`nexus fish-sync --print "<path>"` writes nothing: it prints the commands
+that are missing, each ended by a NUL byte. The fish face uses it on
+fish 4.2 and later to add them to a running fish with `history append`.
 
 ### `nexus seal`
 
@@ -1143,8 +1148,9 @@ NexuShell has remembered, including commands remembered in other shells.
 
 The sync stays live: before each prompt, when a memory book changed
 since this fish last looked — a command run in bash, or in another fish
-— the face syncs again and runs `history merge`, so those commands are
-ghost text right away, not only at the next fish start. With no change,
+— the face adds the new commands to the running fish (with `history
+append` on fish 4.2 and later; on earlier fish by syncing the file and
+running `history merge`), so those commands are ghost text right away, not only at the next fish start. With no change,
 nothing runs. The ghost text itself is fish's: fish ranks it by its own
 rules, and offers no way to plug another source in. **Alt+g** fills the
 line with NexuShell's own ranked pick (`suggest --one`), the same

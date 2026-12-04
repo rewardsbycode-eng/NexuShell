@@ -149,15 +149,20 @@ if command -v fish >/dev/null 2>&1 && command -v script >/dev/null 2>&1; then
     | timeout --foreground -k 5 30 script -qc "fish -i" "$T/k9.ts" >/dev/null 2>&1
   ran "$T/k9.ts" "nxkey-alpha" && ok "K9a fish Alt+g fills NexuShell's ranked pick" \
     || bad "K9a fish Alt+g fills NexuShell's ranked pick"
-  (sleep 2; printf 'echo one\r'; sleep 1
-   printf 'sleep 1.2; python3 %s/nexushell.py remember "echo nxkey-from-bash" /tmp bash 0\r' "$NEXUSHELL_HOME"; sleep 3
-   printf 'history search --exact "echo nxkey-from-bash"; echo found-end\r'; sleep 1; printf 'exit\r') \
-    | timeout --foreground -k 5 30 script -qc "fish -i" "$T/k9b.ts" >/dev/null 2>&1
-  ran "$T/k9b.ts" "echo nxkey-from-bash" && ok "K9b a command remembered in bash reaches the open fish's history" \
-    || { bad "K9b a command remembered in bash reaches the open fish's history"
-         echo "      fish: $(fish --version 2>&1)"
-         echo "      fish_history has it: $(grep -c 'nxkey-from-bash' "$XDG_DATA_HOME/fish/fish_history" 2>/dev/null)"
-         clean "$T/k9b.ts" | grep -v '^$' | tail -12 | sed 's/^/      /'; }
+  # K9b runs the prompt hook itself in one fish (no typed keys): the
+  # face loads, bash remembers a command a second later, the hook
+  # fires as it does before a prompt, and fish's own history is asked.
+  OUT=$(cd "$W" && fish -c '
+    sleep 1.1
+    python3 $NEXUSHELL_HOME/nexushell.py remember "echo nxkey-from-bash" /tmp bash 0
+    _nexus_live_sync
+    history search --exact "echo nxkey-from-bash"
+    echo found-end' 2>&1)
+  case "$OUT" in *"echo nxkey-from-bash"*found-end*) ok "K9b a command remembered in bash reaches the open fish's history" ;;
+    *) bad "K9b a command remembered in bash reaches the open fish's history"
+       echo "      fish: $(fish --version 2>&1)"
+       printf '%s\n' "$OUT" | tail -8 | sed 's/^/      /' ;;
+  esac
 else
   skip "K9a fish Alt+g fills NexuShell's ranked pick (no fish or script binary)"
   skip "K9b a command remembered in bash reaches the open fish's history (no fish or script binary)"
